@@ -1,4 +1,5 @@
 use super::*;
+use crate::file_operations::FileOperationKind;
 
 #[test]
 fn transfer_errors_preserve_both_originals_and_report_failed_cleanup() {
@@ -183,6 +184,51 @@ fn destination_races_never_overwrite_new_files_or_directories() {
 
             assert!(artifacts(&root.0).is_empty());
         }
+    }
+}
+
+#[test]
+fn confirmed_file_overwrite_preserves_a_directory_that_appears_after_validation() {
+    for kind in [FileOperationKind::Copy, FileOperationKind::Move] {
+        let root = TestDirectory::new();
+        let source = root.0.join("source");
+        let destination = root.0.join("destination");
+        fs::write(&source, b"source").unwrap();
+        fs::write(&destination, b"original").unwrap();
+
+        let operation = if kind == FileOperationKind::Copy {
+            FileOperation::Copy {
+                source: source.clone(),
+                destination: destination.clone(),
+                overwrite: true,
+            }
+        } else {
+            FileOperation::Move {
+                source: source.clone(),
+                destination: destination.clone(),
+                overwrite: true,
+            }
+        };
+        let outcome = faults::with(
+            |phase, path| {
+                if phase == "validated" {
+                    fs::remove_file(path)?;
+                    fs::create_dir(path)?;
+                    fs::write(path.join("new-file"), b"preserve me")?;
+                }
+                Ok(())
+            },
+            || execute_operation(&request(operation, &root.0)),
+        );
+
+        assert_eq!(outcome.status, OperationStatus::Failure);
+        assert!(!outcome.filesystem_changed);
+        assert_eq!(fs::read(&source).unwrap(), b"source");
+        assert_eq!(
+            fs::read(destination.join("new-file")).unwrap(),
+            b"preserve me"
+        );
+        assert!(artifacts(&root.0).is_empty());
     }
 }
 

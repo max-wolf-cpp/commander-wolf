@@ -15,6 +15,12 @@ pub enum FileOperationKind {
     ExtractArchive,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DirectoryTransfer {
+    Copy,
+    Move,
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum FileOperation {
     Copy {
@@ -26,6 +32,12 @@ pub enum FileOperation {
         source: PathBuf,
         destination: PathBuf,
         overwrite: bool,
+    },
+    MergeDirectory {
+        source: PathBuf,
+        destination: PathBuf,
+        transfer: DirectoryTransfer,
+        entries: Vec<FileOperation>,
     },
     Delete {
         source: PathBuf,
@@ -55,6 +67,10 @@ impl FileOperation {
         match self {
             Self::Copy { .. } => FileOperationKind::Copy,
             Self::Move { .. } => FileOperationKind::Move,
+            Self::MergeDirectory { transfer, .. } => match transfer {
+                DirectoryTransfer::Copy => FileOperationKind::Copy,
+                DirectoryTransfer::Move => FileOperationKind::Move,
+            },
             Self::Delete { .. } => FileOperationKind::Delete,
             Self::Rename { .. } => FileOperationKind::Rename,
             Self::CreateDirectory { .. } => FileOperationKind::CreateDirectory,
@@ -68,6 +84,7 @@ impl FileOperation {
         match self {
             Self::Copy { source, .. }
             | Self::Move { source, .. }
+            | Self::MergeDirectory { source, .. }
             | Self::Delete { source }
             | Self::Rename { source, .. }
             | Self::ExtractArchive { source, .. } => Some(source),

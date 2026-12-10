@@ -9,12 +9,15 @@ use crate::file_operations::{
 
 mod archive;
 mod copy;
+mod merge;
 mod moving;
 mod removal;
 mod staging;
 mod validation;
 
 use copy::copy_path_observed;
+use merge::merge_directory_observed;
+pub(crate) use merge::plan_directory_merge;
 use moving::move_path_observed;
 use removal::delete_path_observed;
 use staging::rename_checked;
@@ -35,19 +38,39 @@ pub(super) fn execute_operation_observed(
         return FileOperationOutcome::failure(error);
     }
 
-    if let Err(error) = validate_operation(request) {
+    let planned = match plan_directory_merge(&request.operation) {
+        Ok(planned) => planned,
+        Err(error) => return FileOperationOutcome::failure(error),
+    };
+    execute_planned_operation(
+        planned.as_ref().unwrap_or(&request.operation),
+        &request.protected_directory,
+        observer,
+    )
+}
+
+fn execute_planned_operation(
+    operation: &FileOperation,
+    protected_directory: &Path,
+    observer: &mut dyn OperationObserver,
+) -> FileOperationOutcome {
+    if let Err(error) = observer.check_cancelled() {
+        return FileOperationOutcome::failure(error);
+    }
+
+    if let Err(error) = validate_operation(operation, protected_directory) {
         return FileOperationOutcome::failure(error);
     }
 
     #[cfg(test)]
     if let Err(error) = super::faults::check(
         "validated",
-        destination(&request.operation).unwrap_or(&request.protected_directory),
+        destination(operation).unwrap_or(protected_directory),
     ) {
         return FileOperationOutcome::failure(error.to_string());
     }
 
-    match &request.operation {
+    match operation {
         FileOperation::Copy {
             source,
             destination,
@@ -65,6 +88,19 @@ pub(super) fn execute_operation_observed(
             destination,
             overwrite,
         } => move_path_observed(source, destination, *overwrite, observer),
+        FileOperation::MergeDirectory {
+            source,
+            destination,
+            transfer,
+            entries,
+        } => merge_directory_observed(
+            source,
+            destination,
+            *transfer,
+            entries,
+            protected_directory,
+            observer,
+        ),
         FileOperation::Delete { source } => delete_path_observed(source, observer),
         FileOperation::Rename {
             source,

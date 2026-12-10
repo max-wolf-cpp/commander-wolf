@@ -7,7 +7,7 @@ use crate::file_operations::progress::OperationObserver;
 
 use super::copy::copy_path_observed;
 use super::removal::{remove_path, remove_source_observed};
-use super::staging::{rename_checked, unique_staging_path};
+use super::staging::{check_overwrite_backup, rename_checked, unique_staging_path};
 
 pub(super) fn move_path_observed(
     source: &Path,
@@ -55,7 +55,9 @@ fn move_with_overwrite(
         ));
     }
 
-    match rename_checked(source, destination, "move") {
+    let moved =
+        check_overwrite_backup(&backup).and_then(|()| rename_checked(source, destination, "move"));
+    match moved {
         Ok(()) => {
             observer.finish_file();
             observer.phase("Finalizing");

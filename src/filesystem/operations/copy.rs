@@ -5,7 +5,9 @@ use crate::file_operations::FileOperationOutcome;
 use crate::file_operations::progress::OperationObserver;
 
 use super::removal::remove_path;
-use super::staging::{publish_staging, rename_checked, unique_staging_path};
+use super::staging::{
+    check_overwrite_backup, publish_staging, rename_checked, unique_staging_path,
+};
 
 pub(super) struct CopyFailure {
     message: String,
@@ -78,7 +80,10 @@ fn replace_with_staging(staging: &Path, destination: &Path) -> Result<(), CopyFa
         ));
     }
 
-    if let Err(error) = publish_staging(staging, destination) {
+    let publication = check_overwrite_backup(&backup)
+        .map_err(|error| format!("Unable to replace '{}': {error}", destination.display()))
+        .and_then(|()| publish_staging(staging, destination));
+    if let Err(error) = publication {
         let restore = rename_checked(&backup, destination, "restore");
         let failure = copy_failure(error, staging, destination, false);
         let restore_failed = restore.is_err();

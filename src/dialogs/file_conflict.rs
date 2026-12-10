@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
-use crate::file_operations::FileOperationBatchRequest;
+use crate::file_operations::{FileOperation, FileOperationBatchRequest};
 use crate::preview::FileMetadata;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -61,21 +61,7 @@ impl FileConflictState {
     }
 
     pub fn into_resolved_request(mut self) -> FileOperationBatchRequest {
-        self.request.operations.retain(|operation| {
-            operation
-                .conflict_destination()
-                .is_none_or(|destination| !self.skipped.contains(destination))
-        });
-
-        for operation in &mut self.request.operations {
-            if operation
-                .conflict_destination()
-                .is_some_and(|destination| self.overwrite.contains(destination))
-            {
-                operation.enable_overwrite();
-            }
-        }
-
+        resolve_operations(&mut self.request.operations, &self.overwrite, &self.skipped);
         self.request
     }
 
@@ -84,8 +70,29 @@ impl FileConflictState {
     }
 
     pub fn is_batch(&self) -> bool {
-        self.request.operations.len() > 1
+        self.request.operations.len() > 1 || self.conflicts.len() > 1
     }
+}
+
+fn resolve_operations(
+    operations: &mut Vec<FileOperation>,
+    overwrite: &HashSet<PathBuf>,
+    skipped: &HashSet<PathBuf>,
+) {
+    operations.retain_mut(|operation| {
+        if let FileOperation::MergeDirectory { entries, .. } = operation {
+            resolve_operations(entries, overwrite, skipped);
+        } else if let Some(destination) = operation.conflict_destination() {
+            if skipped.contains(destination) {
+                return false;
+            }
+            if overwrite.contains(destination) {
+                operation.enable_overwrite();
+            }
+        }
+
+        true
+    });
 }
 
 #[cfg(test)]

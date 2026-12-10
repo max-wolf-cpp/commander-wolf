@@ -93,41 +93,57 @@ fn request_delete(state: &mut AppState) -> Vec<Effect> {
 }
 
 pub(super) fn collect_file_conflicts(
-    request: &FileOperationBatchRequest,
+    request: &mut FileOperationBatchRequest,
 ) -> Result<Vec<FileConflict>, String> {
     let mut conflicts = Vec::new();
-    for operation in &request.operations {
-        if operation.overwrites() {
-            continue;
+    for operation in &mut request.operations {
+        if let Some(merge) = crate::filesystem::plan_directory_merge(operation)? {
+            *operation = merge;
         }
 
-        let Some(source) = operation.source() else {
-            continue;
-        };
-
-        let Some(destination) = operation.conflict_destination() else {
-            continue;
-        };
-
-        match fs::symlink_metadata(destination) {
-            Ok(_) => conflicts.push(FileConflict {
-                source: source.to_path_buf(),
-                destination: destination.to_path_buf(),
-                new_metadata: crate::filesystem::metadata::load(source)?,
-                existing_metadata: crate::filesystem::metadata::load(destination)?,
-            }),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => {
-                return Err(format!(
-                    "Unable to inspect {:?} destination '{}': {error}",
-                    operation.kind(),
-                    destination.display()
-                ));
-            }
-        }
+        collect_operation_conflicts(operation, &mut conflicts)?;
     }
 
     Ok(conflicts)
+}
+
+fn collect_operation_conflicts(
+    operation: &FileOperation,
+    conflicts: &mut Vec<FileConflict>,
+) -> Result<(), String> {
+    if let FileOperation::MergeDirectory { entries, .. } = operation {
+        return entries
+            .iter()
+            .try_for_each(|entry| collect_operation_conflicts(entry, conflicts));
+    }
+
+    if operation.overwrites() {
+        return Ok(());
+    }
+
+    let (Some(source), Some(destination)) = (operation.source(), operation.conflict_destination())
+    else {
+        return Ok(());
+    };
+
+    match fs::symlink_metadata(destination) {
+        Ok(_) => conflicts.push(FileConflict {
+            source: source.to_path_buf(),
+            destination: destination.to_path_buf(),
+            new_metadata: crate::filesystem::metadata::load(source)?,
+            existing_metadata: crate::filesystem::metadata::load(destination)?,
+        }),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(format!(
+                "Unable to inspect {:?} destination '{}': {error}",
+                operation.kind(),
+                destination.display()
+            ));
+        }
+    }
+
+    Ok(())
 }
 
 fn resolve_file_conflict(state: &mut AppState, overwrite: bool) -> Vec<Effect> {

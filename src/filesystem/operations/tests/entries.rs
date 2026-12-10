@@ -131,6 +131,27 @@ fn disappearing_source_returns_a_typed_failure() {
 }
 
 #[test]
+fn refuses_to_merge_a_directory_into_itself() {
+    let root = TestDirectory::new();
+    let source = root.0.join("source");
+    fs::create_dir(&source).unwrap();
+    fs::write(source.join("keep.txt"), b"keep").unwrap();
+
+    let outcome = execute_operation(&request(
+        FileOperation::Move {
+            source: source.clone(),
+            destination: source.clone(),
+            overwrite: true,
+        },
+        &root.0,
+    ));
+
+    assert_eq!(outcome.status, OperationStatus::Failure);
+    assert!(!outcome.filesystem_changed);
+    assert_eq!(fs::read(source.join("keep.txt")).unwrap(), b"keep");
+}
+
+#[test]
 fn rejects_self_descendants_and_protects_the_other_panel_directory() {
     let root = TestDirectory::new();
     let source = root.0.join("source");

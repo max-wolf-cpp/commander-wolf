@@ -143,9 +143,9 @@ fn validate_destinations(operations: &[FileOperation]) -> Result<(), String> {
             | FileOperation::CreateFile { destination }
             | FileOperation::CreateArchive { destination, .. }
             | FileOperation::ExtractArchive { destination, .. } => Some(destination),
-            FileOperation::Copy { destination, .. } | FileOperation::Move { destination, .. } => {
-                Some(destination)
-            }
+            FileOperation::Copy { destination, .. }
+            | FileOperation::Move { destination, .. }
+            | FileOperation::MergeDirectory { destination, .. } => Some(destination),
             FileOperation::Delete { .. } => None,
         };
         if let Some(destination) = destination

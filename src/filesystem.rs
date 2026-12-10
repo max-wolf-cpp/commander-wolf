@@ -15,7 +15,12 @@ pub mod tree;
 
 pub use directory::{load_directory, load_snapshot, refresh_panels, reveal_finder_result};
 pub use operation_progress::execute_batch_with_progress;
+pub(crate) use operations::plan_directory_merge;
 pub use operations::{execute_batch, execute_operation};
+
+fn is_real_directory(metadata: &std::fs::Metadata) -> bool {
+    metadata.is_dir() && !is_link(metadata)
+}
 
 fn is_link(metadata: &std::fs::Metadata) -> bool {
     #[cfg(windows)]

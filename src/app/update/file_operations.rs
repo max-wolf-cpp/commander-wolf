@@ -72,7 +72,7 @@ pub(super) fn begin_operation(state: &mut AppState, request: FileOperationReques
 
 pub(super) fn begin_batch_operation(
     state: &mut AppState,
-    request: FileOperationBatchRequest,
+    mut request: FileOperationBatchRequest,
 ) -> Vec<Effect> {
     let Some(kind) = request.kind() else {
         state.notification = Some(Notification::error("File operation batch is empty"));
@@ -80,7 +80,7 @@ pub(super) fn begin_batch_operation(
     };
 
     if matches!(kind, FileOperationKind::Copy | FileOperationKind::Move) {
-        match collect_file_conflicts(&request) {
+        match collect_file_conflicts(&mut request) {
             Ok(conflicts) if !conflicts.is_empty() => {
                 state.mode = AppMode::Confirm;
                 state.dialog_kind = DialogKind::Warning;

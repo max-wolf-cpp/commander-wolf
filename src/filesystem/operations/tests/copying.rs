@@ -41,7 +41,7 @@ fn copies_files_and_directories_without_overwrite() {
 }
 
 #[test]
-fn explicitly_confirmed_copy_replaces_existing_files_and_directories() {
+fn explicitly_confirmed_copy_replaces_files_but_merges_directories() {
     let root = TestDirectory::new();
     let source_file = root.0.join("new.txt");
     let destination_file = root.0.join("existing.txt");
@@ -80,7 +80,10 @@ fn explicitly_confirmed_copy_replaces_existing_files_and_directories() {
         "new"
     );
 
-    assert!(!destination_directory.join("old.txt").exists());
+    assert_eq!(
+        fs::read(destination_directory.join("old.txt")).unwrap(),
+        b"old"
+    );
     assert!(fs::read_dir(&root.0).unwrap().all(|entry| {
         !entry
             .unwrap()

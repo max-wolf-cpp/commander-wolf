@@ -1,4 +1,9 @@
 use super::*;
+use crate::file_operations::OperationStatus;
+use crate::test_support::TempDirectory;
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
 
 #[test]
 fn delete_requires_explicit_confirmation_and_keeps_the_saved_source() {
@@ -172,6 +177,144 @@ fn copy_and_move_conflicts_wait_for_a_choice_and_apply_overwrite_to_the_batch() 
     assert!(state.file_conflict.is_none());
 
     std::fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn copy_and_move_merge_matching_directories_without_prompt() {
+    for action in [Action::CopyToOther, Action::MoveToOther] {
+        let root = TempDirectory::new();
+        let left = root.join("left");
+        let right = root.join("right");
+        let source = left.join("folder");
+        let destination = right.join("folder");
+        fs::create_dir_all(source.join("nested/empty")).unwrap();
+        fs::create_dir_all(destination.join("nested")).unwrap();
+        fs::write(source.join("nested/source.txt"), b"source").unwrap();
+        fs::write(destination.join("nested/destination.txt"), b"destination").unwrap();
+
+        let mut state = transfer_folder_state(&left, &right);
+        let moving = action == Action::MoveToOther;
+        let effects = update(&mut state, action);
+        assert!(state.file_conflict.is_none());
+        execute_transfer(effects);
+
+        assert!(destination.join("nested/empty").is_dir());
+        assert_eq!(
+            fs::read(destination.join("nested/source.txt")).unwrap(),
+            b"source"
+        );
+        assert_eq!(
+            fs::read(destination.join("nested/destination.txt")).unwrap(),
+            b"destination"
+        );
+        assert_eq!(source.exists(), !moving);
+    }
+}
+
+#[test]
+fn nested_move_conflicts_allow_cancel_skip_and_overwrite_all_remaining() {
+    let root = TempDirectory::new();
+    let left = root.join("left");
+    let right = root.join("right");
+    let source = left.join("folder/nested");
+    let destination = right.join("folder/nested");
+    fs::create_dir_all(&source).unwrap();
+    fs::create_dir_all(&destination).unwrap();
+    let names = ["a.txt", "b.txt", "c.txt"];
+    for name in names {
+        fs::write(source.join(name), b"new").unwrap();
+        fs::write(destination.join(name), b"old").unwrap();
+    }
+    fs::write(source.join("source.txt"), b"source").unwrap();
+    fs::write(destination.join("destination.txt"), b"destination").unwrap();
+
+    let mut state = transfer_folder_state(&left, &right);
+    let effects = update(&mut state, Action::MoveToOther);
+    assert!(!effects.iter().any(is_transfer_effect));
+    let conflicts = &state.file_conflict.as_ref().unwrap().conflicts;
+    assert_eq!(conflicts.len(), names.len());
+    for name in names {
+        assert!(conflicts.iter().any(|conflict| {
+            conflict.source == source.join(name) && conflict.destination == destination.join(name)
+        }));
+    }
+
+    let effects = update(&mut state, Action::CancelConfirmation);
+    assert!(!effects.iter().any(is_transfer_effect));
+    assert!(state.file_conflict.is_none());
+    for name in names {
+        assert_eq!(fs::read(source.join(name)).unwrap(), b"new");
+        assert_eq!(fs::read(destination.join(name)).unwrap(), b"old");
+    }
+    assert!(!destination.join("source.txt").exists());
+
+    let effects = update(&mut state, Action::MoveToOther);
+    assert!(!effects.iter().any(is_transfer_effect));
+    let conflict = state.file_conflict.as_ref().unwrap().current().unwrap();
+    let skipped = conflict.source.clone();
+    let effects = update(&mut state, Action::SkipFileConflict);
+    assert!(!effects.iter().any(is_transfer_effect));
+    update(&mut state, Action::ToggleFileConflictApplyToAll);
+    let effects = update(&mut state, Action::OverwriteFileConflict);
+    assert!(state.file_conflict.is_none());
+    execute_transfer(effects);
+
+    for name in names {
+        if source.join(name) == skipped {
+            assert_eq!(fs::read(source.join(name)).unwrap(), b"new");
+            assert_eq!(fs::read(destination.join(name)).unwrap(), b"old");
+        } else {
+            assert!(!source.join(name).exists());
+            assert_eq!(fs::read(destination.join(name)).unwrap(), b"new");
+        }
+    }
+    assert!(!source.join("source.txt").exists());
+    assert_eq!(fs::read(destination.join("source.txt")).unwrap(), b"source");
+    assert_eq!(
+        fs::read(destination.join("destination.txt")).unwrap(),
+        b"destination"
+    );
+}
+
+fn transfer_folder_state(left: &Path, right: &Path) -> AppState {
+    let mut state = state();
+    let source_panel = state.workspace.panel_mut(PanelId::Left);
+    source_panel.directory = left.to_path_buf();
+    source_panel.entries = vec![DirectoryEntry {
+        path: left.join("folder"),
+        name: "folder".into(),
+        is_directory: true,
+        is_parent: false,
+        is_hidden: false,
+    }];
+    state.workspace.panel_mut(PanelId::Right).directory = right.to_path_buf();
+    state
+}
+
+fn is_transfer_effect(effect: &Effect) -> bool {
+    matches!(effect, Effect::PerformFileOperationBatch(_))
+}
+
+fn execute_transfer(effects: Vec<Effect>) {
+    let request = effects
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::PerformFileOperationBatch(request) => Some(request),
+            _ => None,
+        })
+        .expect("file operation batch expected");
+    let outcome = crate::filesystem::execute_batch_with_progress(
+        &request,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    );
+    assert_eq!(
+        outcome.status,
+        OperationStatus::Success,
+        "{}",
+        outcome.message
+    );
+    assert!(outcome.filesystem_changed);
 }
 
 #[test]

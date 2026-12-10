@@ -40,3 +40,15 @@ pub(super) fn rename_checked(source: &Path, destination: &Path, _step: &str) -> 
     crate::filesystem::faults::check(_step, destination)?;
     crate::filesystem::rename::exclusive(source, destination)
 }
+
+pub(super) fn check_overwrite_backup(backup: &Path) -> io::Result<()> {
+    // The destination can become a directory between validation and the backup rename.
+    if crate::filesystem::is_real_directory(&fs::symlink_metadata(backup)?) {
+        return Err(io::Error::new(
+            io::ErrorKind::IsADirectory,
+            "Cannot replace a directory",
+        ));
+    }
+
+    Ok(())
+}
