@@ -5,7 +5,7 @@
 <h1 align="center">Commander Wolf</h1>
 
 <p align="center">
-  <a href="Cargo.toml"><img src="https://img.shields.io/badge/version-0.1.0-cba6f7?style=flat&amp;labelColor=313244" alt="Version 0.1.0"></a>
+  <a href="Cargo.toml"><img src="https://img.shields.io/badge/version-0.1.1-cba6f7?style=flat&amp;labelColor=313244" alt="Version 0.1.1"></a>
   <a href="https://github.com/max-wolf-cpp/commander-wolf/actions/workflows/release.yml"><img src="https://github.com/max-wolf-cpp/commander-wolf/actions/workflows/release.yml/badge.svg?branch=master" alt="Release build status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-a6e3a1?style=flat&amp;labelColor=313244" alt="MIT license"></a>
 </p>

@@ -33,7 +33,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
             .style(background)
             .border_set(theme.border_set())
             .border_style(accent),
-        "Commander Wolf 0.1.0",
+        concat!("Commander Wolf ", env!("CARGO_PKG_VERSION")),
         accent,
         background,
     )
@@ -147,7 +147,7 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect::<String>();
-        assert!(displayed.contains("Commander Wolf 0.1.0"));
+        assert!(displayed.contains(concat!("Commander Wolf ", env!("CARGO_PKG_VERSION"))));
         assert!(displayed.contains("Copy selection short alias"));
     }
 
