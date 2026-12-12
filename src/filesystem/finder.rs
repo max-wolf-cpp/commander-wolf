@@ -60,13 +60,14 @@ pub fn walk(
                 }
             };
 
-            let path = entry.path();
+            let name = entry.file_name();
             let Some((kind, is_hidden)) =
-                classify_entry(&path, &entry.file_name(), options.show_hidden, &mut outcome)
+                classify_entry(&entry, &name, options.show_hidden, &mut outcome)
             else {
                 continue;
             };
 
+            let path = entry.path();
             let relative = match path.strip_prefix(&root) {
                 Ok(relative) => relative,
                 Err(_) => {
@@ -80,10 +81,9 @@ pub fn walk(
                 .map(|component| component.as_os_str().to_string_lossy())
                 .collect::<Vec<_>>()
                 .join("/");
-            let basename = entry.file_name().to_string_lossy().into_owned();
             if matcher.matches(
                 &relative_path,
-                &basename,
+                &name.to_string_lossy(),
                 kind == FinderEntryKind::Directory,
             ) {
                 if matched == options.max_results {
@@ -145,12 +145,12 @@ fn resolve_root(root: &Path) -> Result<PathBuf, String> {
 }
 
 fn classify_entry(
-    path: &Path,
+    entry: &fs::DirEntry,
     name: &OsStr,
     show_hidden: bool,
     outcome: &mut FinderWalkOutcome,
 ) -> Option<(FinderEntryKind, bool)> {
-    let metadata = match fs::symlink_metadata(path) {
+    let metadata = match entry.metadata() {
         Ok(metadata) => metadata,
         Err(_) => {
             outcome.skipped += 1;
@@ -256,6 +256,27 @@ mod tests {
         assert_eq!(collect(&root.0, "*/Nested/", false, 100).len(), 1);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_hidden_and_system_files_follow_show_hidden() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = TestDirectory::new();
+        for (name, attributes) in [("hidden.txt", 0x2), ("system.txt", 0x4)] {
+            fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .attributes(attributes)
+                .open(root.0.join(name))
+                .unwrap();
+        }
+
+        assert!(collect(&root.0, "*.txt", false, 100).is_empty());
+        let results = collect(&root.0, "*.txt", true, 100);
+        assert_eq!(results.len(), 2);
+        assert!(results.iter().all(|result| result.is_hidden));
+    }
+
     #[test]
     fn cancellation_and_result_limit_stop_without_discarding_batches() {
         let root = TestDirectory::new();
@@ -318,7 +339,7 @@ mod tests {
             "environment requires directory symlink creation privilege"
         );
 
-        let results = collect(&root.0, "link/**", true, 100);
+        let results = collect(&root.0, "link;link/**", true, 100);
         assert!(results.is_empty());
     }
 }
