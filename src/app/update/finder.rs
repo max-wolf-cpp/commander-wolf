@@ -31,7 +31,7 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             Vec::new()
         }
         Action::FinderSelect { motion, count } => {
-            if state.finder.mode == FinderMode::Normal {
+            if state.finder.can_navigate() {
                 let previous = state
                     .finder
                     .selected_result()
@@ -52,7 +52,7 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             Vec::new()
         }
         Action::FinderCenterSelection => {
-            if state.finder.mode == FinderMode::Normal {
+            if state.finder.can_navigate() {
                 state.finder.center_selection();
             }
             Vec::new()
@@ -202,7 +202,7 @@ fn submit_finder(state: &mut AppState) -> Vec<Effect> {
 }
 
 fn reveal_finder_selection(state: &mut AppState) -> Vec<Effect> {
-    if state.finder.mode != FinderMode::Normal {
+    if !state.finder.can_navigate() {
         return Vec::new();
     }
 
@@ -214,13 +214,18 @@ fn reveal_finder_selection(state: &mut AppState) -> Vec<Effect> {
         return Vec::new();
     };
 
+    let mut effects = if state.finder.mode == FinderMode::Searching {
+        cancel_finder(state)
+    } else {
+        Vec::new()
+    };
     state.finder.error = None;
-
-    vec![Effect::RevealFinderResult {
+    effects.push(Effect::RevealFinderResult {
         generation: state.finder.generation,
         panel: state.finder.panel,
         path,
-    }]
+    });
+    effects
 }
 
 fn reveal_finder_loaded(

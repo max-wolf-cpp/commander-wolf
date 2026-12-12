@@ -146,11 +146,11 @@ fn draw_results(
         return;
     }
 
-    // In a one-row pane the first match takes priority over the scanner.
+    let pane_rows = usize::from(inner.height);
+    let result_rows = state.finder.result_rows(pane_rows);
     let scanner = activity
-        .filter(|_| inner.height > 1 || state.finder.results.is_empty())
+        .filter(|_| result_rows < pane_rows)
         .map(|activity| activity.scanner(usize::from(inner.width), theme));
-    let result_rows = usize::from(inner.height) - usize::from(scanner.is_some());
     let first = state.finder.viewport.scroll.min(state.finder.results.len());
     let last = first
         .saturating_add(result_rows)
@@ -252,7 +252,7 @@ fn draw_input(
 
     let prompt = Line::styled(format!("> {}", state.finder.pattern), theme.text);
     let available = usize::from(inner.width);
-    let mut status = finder_status(&state.finder);
+    let mut status = finder_status(&state.finder, available);
     if !state.pending_keys.is_empty() {
         status.push_str("  ");
         status.push_str(&state.pending_keys);
@@ -287,35 +287,36 @@ fn draw_input(
     }
 }
 
-fn finder_status(finder: &FinderState) -> String {
+fn finder_status(finder: &FinderState, available: usize) -> String {
     if let Some(error) = &finder.error {
         return format!("Error: {error}");
     }
 
+    let total = finder.results.len();
     match finder.mode {
-        FinderMode::Insert => "INSERT".to_owned(),
-        FinderMode::Searching => finder.results.len().to_string(),
-        FinderMode::Normal => {
-            let mut value = format!(
-                "{} / {}",
-                if finder.results.is_empty() {
-                    0
-                } else {
-                    finder.selected + 1
-                },
-                finder.results.len(),
-            );
-            if finder.truncated {
-                value.push_str(" · truncated");
-            }
-            if finder.skipped > 0 {
-                value.push_str(&format!(" · skipped {}", finder.skipped));
-            }
-
-            value
-        }
-        FinderMode::Closed => String::new(),
+        FinderMode::Insert => return "INSERT".to_owned(),
+        FinderMode::Closed => return String::new(),
+        FinderMode::Searching if total == 0 => return "0".to_owned(),
+        FinderMode::Searching | FinderMode::Normal => {}
     }
+
+    let current = if total == 0 { 0 } else { finder.selected + 1 };
+    let mut value = format!("{current} / {total}");
+    if value.len() > available {
+        value = format!("{current}/{total}");
+        if value.len() > available {
+            return total.to_string();
+        }
+    }
+
+    if finder.truncated {
+        value.push_str(" · truncated");
+    }
+    if finder.skipped > 0 {
+        value.push_str(&format!(" · skipped {}", finder.skipped));
+    }
+
+    value
 }
 
 #[cfg(test)]

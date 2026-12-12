@@ -4,6 +4,7 @@ use ratatui::style::Color;
 use super::*;
 use crate::app::{Action, update};
 use crate::finder::{FinderEntryKind, FinderResult};
+use crate::workspace::SelectionMotion;
 
 fn searching(columns: u16, pattern: &str) -> AppState {
     let mut state = AppState::new(
@@ -97,7 +98,7 @@ fn scanner_follows_streamed_results_until_the_search_stops() {
     let text = buffer_text(&buffer);
     assert!(text.contains("src/main.rs"));
     assert_eq!(buffer[(results.x + 2, results.y + 1)].symbol(), "■");
-    assert!(text.contains("⠙ 1"));
+    assert!(text.contains("⠙ 1 / 1"));
 
     stream_result(&mut state, "src/ui.rs");
     let buffer = render_tick(&state, &theme, 4);
@@ -105,7 +106,7 @@ fn scanner_follows_streamed_results_until_the_search_stops() {
     assert!(text.contains("src/ui.rs"));
     assert_eq!(text.matches('■').count(), 1);
     assert_eq!(buffer[(results.x + 4, results.y + 2)].symbol(), "■");
-    assert!(text.contains("⠹ 2"));
+    assert!(text.contains("⠹ 1 / 2"));
 
     for action in [
         Action::FinderCancel,
@@ -127,6 +128,39 @@ fn scanner_follows_streamed_results_until_the_search_stops() {
 }
 
 #[test]
+fn live_count_tracks_navigation_and_new_matches_before_completion() {
+    let mut state = searching(100, "explorer.exe");
+    let theme = Theme::emergency_monochrome();
+    for index in 1..=13 {
+        stream_result(&mut state, &format!("dir{index:02}/explorer.exe"));
+    }
+    update(
+        &mut state,
+        Action::FinderSelect {
+            motion: SelectionMotion::Next,
+            count: Some(7),
+        },
+    );
+    assert!(buffer_text(&render_tick(&state, &theme, 0)).contains("⠋ 8 / 13"));
+
+    stream_result(&mut state, "dir14/explorer.exe");
+    assert!(buffer_text(&render_tick(&state, &theme, 2)).contains("⠙ 8 / 14"));
+    let generation = state.finder.generation;
+    update(
+        &mut state,
+        Action::FinderCompleted {
+            generation,
+            skipped: 87,
+            truncated: false,
+            cancelled: false,
+        },
+    );
+    let text = buffer_text(&render_tick(&state, &theme, 2));
+    assert!(text.contains("8 / 14 · skipped 87"));
+    assert!(!text.contains('⠙'));
+}
+
+#[test]
 fn a_full_results_pane_lends_its_last_row_to_the_scanner_during_search() {
     let mut state = searching(100, "*.rs");
     state.terminal_size.rows = 10;
@@ -143,12 +177,57 @@ fn a_full_results_pane_lends_its_last_row_to_the_scanner_during_search() {
     assert!(text.contains("second.rs"));
     assert!(!text.contains("third.rs"));
     assert_eq!(buffer[(results.x, results.bottom() - 1)].symbol(), "■");
-    assert!(text.contains("⠋ 4"));
+    assert!(text.contains("⠋ 1 / 4"));
 
     update(&mut state, Action::FinderCancel);
     let text = buffer_text(&render_tick(&state, &theme, 0));
     assert!(text.contains("third.rs"));
     assert!(!text.contains('■'));
+}
+
+#[test]
+fn search_navigation_and_resize_keep_the_selection_above_the_scanner() {
+    let mut state = searching(100, "*.rs");
+    state.finder_options.scroll_offset = 0;
+    for name in ["a.rs", "b.rs", "c.rs", "d.rs", "e.rs"] {
+        stream_result(&mut state, name);
+    }
+    let resize = |rows| {
+        let size = TerminalSize { columns: 100, rows };
+        Action::Resize {
+            size,
+            panel_rows: 0,
+            finder_rows: finder::visible_rows(size.area()),
+            tree_rows: 0,
+        }
+    };
+    let select = |motion| Action::FinderSelect {
+        motion,
+        count: None,
+    };
+    let theme = Theme::emergency_monochrome();
+
+    update(&mut state, resize(12));
+    update(&mut state, select(SelectionMotion::ViewportBottom));
+    assert_eq!(
+        state.finder.selected_result().unwrap().relative_path,
+        "c.rs"
+    );
+    update(&mut state, select(SelectionMotion::Last));
+    let buffer = render_tick(&state, &theme, 0);
+    let pane = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    assert_eq!(buffer[(pane.x, pane.bottom() - 1)].symbol(), "■");
+    assert!(buffer_text(&buffer).contains("e.rs"));
+    assert!(buffer_text(&buffer).contains("⠋ 5 / 5"));
+
+    update(&mut state, select(SelectionMotion::ViewportTop));
+    update(&mut state, Action::FinderCenterSelection);
+    assert_eq!(state.finder.viewport.scroll, 1);
+    update(&mut state, resize(8));
+    let text = buffer_text(&render_tick(&state, &theme, 0));
+    assert!(text.contains("c.rs"));
+    assert!(!text.contains('■'));
+    assert!(text.contains("⠋ 3 / 5"));
 }
 
 #[test]
@@ -167,7 +246,7 @@ fn a_single_results_row_prioritizes_the_first_match() {
     let text = buffer_text(&render_tick(&state, &theme, 0));
     assert!(text.contains("first.rs"));
     assert!(!text.contains('■'));
-    assert!(text.contains("⠋ 1"));
+    assert!(text.contains("⠋ 1 / 1"));
 }
 
 #[test]
@@ -187,6 +266,24 @@ fn finder_activity_fits_long_unicode_queries_and_icon_free_terminals() {
     let text = buffer_text(&render_tick(&state, &theme, 2));
     assert!(text.contains("+*#......."));
     assert!(text.contains("/ 0"));
+    stream_result(&mut state, "file.rs");
+    assert!(buffer_text(&render_tick(&state, &theme, 2)).contains("/ 1 / 1"));
+}
+
+#[test]
+fn narrow_input_compacts_the_live_position_before_falling_back_to_the_total() {
+    let theme = Theme::emergency_monochrome();
+    for (columns, expected) in [(10, "1/2"), (6, "2")] {
+        let mut state = searching(columns, "*.rs");
+        stream_result(&mut state, "first.rs");
+        stream_result(&mut state, "second.rs");
+        let input = finder::resolve_layout(state.terminal_size.area()).input_inner;
+        let buffer = render_tick(&state, &theme, 0);
+        let status: String = (input.x..input.right())
+            .map(|x| buffer[(x, input.y)].symbol())
+            .collect();
+        assert_eq!(status, expected);
+    }
 }
 
 #[test]

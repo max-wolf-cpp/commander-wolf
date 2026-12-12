@@ -85,6 +85,8 @@ impl FinderState {
             mode: FinderMode::Insert,
             panel,
             root,
+            // Workers from the previous session can still have messages in the queue.
+            generation: self.generation,
             viewport: ViewportState {
                 visible_rows,
                 ..ViewportState::default()
@@ -96,6 +98,18 @@ impl FinderState {
     pub fn close(&mut self) {
         self.mode = FinderMode::Closed;
         self.error = None;
+    }
+
+    pub(crate) fn can_navigate(&self) -> bool {
+        matches!(self.mode, FinderMode::Searching | FinderMode::Normal) && !self.results.is_empty()
+    }
+
+    pub(crate) fn result_rows(&self, pane_rows: usize) -> usize {
+        // Keep the only row available for a match in a one-row pane.
+        let reserve_scanner = self.mode == FinderMode::Searching
+            && self.error.is_none()
+            && (pane_rows > 1 || self.results.is_empty());
+        pane_rows.saturating_sub(usize::from(reserve_scanner))
     }
 
     pub fn finalize(&mut self) {
@@ -125,24 +139,36 @@ impl FinderState {
         count: Option<usize>,
         scroll_offset: usize,
     ) {
+        let mut viewport = self.result_viewport();
         apply_selection_motion(
             &mut self.selected,
-            &mut self.viewport,
+            &mut viewport,
             self.results.len(),
             motion,
             count,
             scroll_offset,
         );
+        self.viewport.scroll = viewport.scroll;
     }
 
     pub fn center_selection(&mut self) {
-        self.viewport.center(self.selected, self.results.len());
+        let mut viewport = self.result_viewport();
+        viewport.center(self.selected, self.results.len());
+        self.viewport.scroll = viewport.scroll;
     }
 
     pub fn set_visible_rows(&mut self, rows: usize, scroll_offset: usize) {
         self.viewport.visible_rows = rows;
-        self.viewport
-            .ensure_visible(self.selected, self.results.len(), scroll_offset);
+        let mut viewport = self.result_viewport();
+        viewport.ensure_visible(self.selected, self.results.len(), scroll_offset);
+        self.viewport.scroll = viewport.scroll;
+    }
+
+    fn result_viewport(&self) -> ViewportState {
+        ViewportState {
+            visible_rows: self.result_rows(self.viewport.visible_rows),
+            ..self.viewport
+        }
     }
 
     pub fn is_open(&self) -> bool {

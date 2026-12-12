@@ -78,7 +78,10 @@ impl KeyResolver {
     fn consume_count(&mut self, context: InputContext, chord: &KeyChord) -> bool {
         if !matches!(
             context,
-            InputContext::Normal | InputContext::Visual | InputContext::FinderNormal
+            InputContext::Normal
+                | InputContext::Visual
+                | InputContext::FinderSearching
+                | InputContext::FinderNormal
         ) || !self.pending.is_empty()
             || !chord.modifiers.is_empty()
         {

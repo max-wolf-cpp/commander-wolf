@@ -197,9 +197,13 @@ This initial implementation creates new ZIPs and does not update existing archiv
 
 The finder opens in `INSERT` mode and starts no work until Enter submits a valid glob expression. The background worker sends the first match immediately so the finder can display it and start its preview. More results arrive in batches as the scan progresses.
 
-When the scan finishes or you press Esc to stop it, the finder sorts the results and keeps the same entry selected. In result `NORMAL` mode, `j`, `k`, counts, `gg`, `G`, `zz`, `H`, `M`, and `L` behave like panel navigation. Press `i` to edit the pattern, Enter to reveal the selection in its containing directory, or `q` or Esc to close the finder.
+As soon as matches appear, navigate them with `j`, `k`, Up, Down, counts, `gg`, `G`, `zz`, `H`, `M`, and `L`. The preview follows the selection. During a scan, `G` selects the last match received so far. New matches leave that selection in place.
 
-While the finder scans, a moving square with a fading trail starts on the first line of `Results` and moves down as matches arrive. When the pane fills, the animation stays on the last line until the scan stops. If only one line fits, the first match takes its place. A Braille spinner beside the count in `Find Files` stays active throughout the scan. Icon-free mode uses ASCII indicators.
+Press Enter to stop scanning and reveal the selected entry in its containing directory. Pressing Enter before the first match keeps the scan running. Press Esc to stop the scan and keep the partial list. When a scan stops or finishes, the finder sorts the results and keeps the same entry selected. In result `NORMAL` mode, the same navigation keys and Enter still work. Press `i` to edit the pattern or `q` or Esc to close the finder.
+
+While the finder scans, a moving square with a fading trail starts on the first line of `Results` and moves down as matches arrive. When the pane fills, the animation stays on the last line until the scan stops. If only one line fits, the first match takes its place.
+
+`Find Files` shows a Braille spinner beside `0` until the first match. The counter then shows the selected position and the number of matches found so far. For example, `8 / 14` means the eighth of fourteen matches is selected. The spinner stays active until the scan stops. Icon-free mode uses ASCII indicators.
 
 Supported glob syntax includes:
 

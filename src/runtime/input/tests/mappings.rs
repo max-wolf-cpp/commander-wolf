@@ -122,6 +122,59 @@ fn confirmation_context_blocks_normal_mappings_and_accepts_only_confirm_keys() {
 }
 
 #[test]
+fn finder_navigation_keys_and_counts_work_during_and_after_a_scan() {
+    use crate::finder::FinderMode;
+    use crate::workspace::SelectionMotion;
+
+    let config = test_config();
+    let mut state = test_state(&config);
+    let select = |motion, count| Action::FinderSelect { motion, count };
+    for mode in [FinderMode::Searching, FinderMode::Normal] {
+        state.finder.mode = mode;
+        let resolve = |keys: &[KeyCode]| {
+            let mut resolver = KeyResolver::default();
+            let mut actions = VecDeque::new();
+            for &code in keys {
+                let key = KeyEvent::new(code, KeyModifiers::NONE);
+                handle_event(
+                    AppEvent::Input(InputEvent::Key(key)),
+                    &state,
+                    &config,
+                    &mut resolver,
+                    &mut actions,
+                );
+            }
+            actions.pop_back().unwrap()
+        };
+
+        for (keys, expected) in [
+            ("2j", select(SelectionMotion::Next, Some(2))),
+            ("k", select(SelectionMotion::Previous, None)),
+            ("gg", select(SelectionMotion::First, None)),
+            ("G", select(SelectionMotion::Last, None)),
+            ("12G", select(SelectionMotion::Last, Some(12))),
+            ("H", select(SelectionMotion::ViewportTop, None)),
+            ("M", select(SelectionMotion::ViewportMiddle, None)),
+            ("L", select(SelectionMotion::ViewportBottom, None)),
+            ("zz", Action::FinderCenterSelection),
+        ] {
+            let codes = keys.chars().map(KeyCode::Char).collect::<Vec<_>>();
+            assert_eq!(resolve(&codes), expected, "{mode:?} {keys}");
+        }
+        assert_eq!(
+            resolve(&[KeyCode::Down]),
+            select(SelectionMotion::Next, None)
+        );
+        assert_eq!(
+            resolve(&[KeyCode::Up]),
+            select(SelectionMotion::Previous, None)
+        );
+        assert_eq!(resolve(&[KeyCode::Enter]), Action::FinderOpenSelected);
+        assert_eq!(resolve(&[KeyCode::Esc]), Action::FinderCancel);
+    }
+}
+
+#[test]
 fn text_input_contexts_use_generic_unicode_printable_fallbacks() {
     let config = test_config();
     let mut state = test_state(&config);
