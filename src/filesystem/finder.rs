@@ -63,7 +63,7 @@ fn walk_with_clock(
             break;
         }
 
-        let entries = match fs::read_dir(&directory) {
+        let entries = match read_directory(&directory) {
             Ok(entries) => entries,
             Err(_) if directory != root => {
                 outcome.skipped += 1;
@@ -112,11 +112,13 @@ fn walk_with_clock(
                 .map(|component| component.as_os_str().to_string_lossy())
                 .collect::<Vec<_>>()
                 .join("/");
-            if matcher.matches(
-                &relative_path,
-                &name.to_string_lossy(),
-                kind == FinderEntryKind::Directory,
-            ) {
+            let is_directory = kind == FinderEntryKind::Directory;
+            let matched_entry =
+                matcher.matches(&relative_path, &name.to_string_lossy(), is_directory);
+            // A directory can be a result even when all of its children are excluded.
+            let descend = is_directory && !matcher.excludes_descendants(&relative_path);
+
+            if matched_entry {
                 if matched == options.max_results {
                     outcome.truncated = true;
                     break;
@@ -135,7 +137,7 @@ fn walk_with_clock(
                 }
             }
 
-            if kind == FinderEntryKind::Directory {
+            if descend {
                 directories.push(path);
             }
         }
@@ -150,6 +152,12 @@ fn walk_with_clock(
     }
 
     Ok(outcome)
+}
+
+fn read_directory(directory: &Path) -> std::io::Result<fs::ReadDir> {
+    #[cfg(test)]
+    super::faults::check("finder_read_dir", directory)?;
+    fs::read_dir(directory)
 }
 
 fn resolve_root(root: &Path) -> Result<PathBuf, String> {
@@ -306,6 +314,67 @@ mod tests {
         let results = collect(&root.0, "*.txt", true, 100);
         assert_eq!(results.len(), 2);
         assert!(results.iter().all(|result| result.is_hidden));
+    }
+
+    #[test]
+    fn subtree_exclusions_preserve_the_directory_and_unrelated_matches() {
+        let root = TestDirectory::new();
+        for dir in ["target/nested", "target-old", "src/target"] {
+            fs::create_dir_all(root.0.join(dir)).unwrap();
+            fs::write(root.0.join(dir).join("file.rs"), "x").unwrap();
+        }
+        let paths = |pattern| {
+            collect(&root.0, pattern, false, 100)
+                .into_iter()
+                .map(|result| result.relative_path)
+                .collect::<Vec<_>>()
+        };
+
+        assert_eq!(
+            paths("*.rs;target/;!target/**"),
+            [
+                "src/target",
+                "src/target/file.rs",
+                "target",
+                "target-old/file.rs"
+            ]
+        );
+        assert_eq!(paths("*.rs;!**/target/**"), ["target-old/file.rs"]);
+        assert_eq!(paths("*.rs;!target/*"), paths("*.rs"));
+        assert_eq!(paths("*.rs;!target/"), paths("*.rs"));
+    }
+
+    #[test]
+    fn only_whole_subtree_exclusions_avoid_opening_an_unreadable_directory() {
+        let root = TestDirectory::new();
+        let target = root.0.join("target");
+        fs::create_dir(&target).unwrap();
+        let skipped = |pattern| {
+            walk(
+                &root.0,
+                &GlobMatcher::parse(pattern).unwrap(),
+                FinderOptions::default(),
+                &AtomicBool::new(false),
+                |_| true,
+            )
+            .unwrap()
+            .skipped
+        };
+
+        crate::filesystem::faults::with(
+            move |step, path| {
+                if step == "finder_read_dir" && path == target {
+                    return Err(std::io::ErrorKind::PermissionDenied.into());
+                }
+                Ok(())
+            },
+            || {
+                assert_eq!(skipped("*.rs;!target/"), 1);
+                assert_eq!(skipped("*.rs;!target/*.tmp"), 1);
+                assert_eq!(skipped("*.rs;!target/**"), 0);
+                assert_eq!(skipped("!target/**"), 0);
+            },
+        );
     }
 
     #[test]

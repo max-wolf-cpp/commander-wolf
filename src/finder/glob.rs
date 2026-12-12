@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 mod expression;
 mod matching;
 mod tokens;
@@ -49,7 +51,7 @@ impl GlobMatcher {
     }
 
     pub fn matches(&self, relative_path: &str, basename: &str, is_directory: bool) -> bool {
-        let relative_path = relative_path.replace('\\', "/");
+        let relative_path = normalize_separators(relative_path);
         let mut included = !self.has_inclusions;
         for mask in &self.masks {
             if !mask.matches(&relative_path, basename, is_directory) {
@@ -65,6 +67,23 @@ impl GlobMatcher {
 
         included
     }
+
+    pub(crate) fn excludes_descendants(&self, relative_dir: &str) -> bool {
+        let directory = normalize_separators(relative_dir);
+        self.masks.iter().any(|mask| {
+            if !mask.excluded || mask.directory_only {
+                return false;
+            }
+
+            // The prefix of a trailing /** always matches against the full relative path.
+            match mask.tokens.as_slice() {
+                [prefix @ .., Token::Literal('/'), Token::GlobStar] => {
+                    matches_tokens(prefix, &directory)
+                }
+                _ => false,
+            }
+        })
+    }
 }
 
 impl Mask {
@@ -76,7 +95,7 @@ impl Mask {
             return Err("glob exclusion is missing a pattern after '!'".into());
         }
 
-        let normalized = raw.replace('\\', "/");
+        let normalized = normalize_separators(raw);
         let directory_only = normalized.ends_with('/');
         let pattern = normalized.trim_end_matches('/');
         if pattern.is_empty() {
@@ -103,6 +122,14 @@ impl Mask {
         };
 
         matches_tokens(&self.tokens, candidate)
+    }
+}
+
+fn normalize_separators(path: &str) -> Cow<'_, str> {
+    if path.contains('\\') {
+        Cow::Owned(path.replace('\\', "/"))
+    } else {
+        Cow::Borrowed(path)
     }
 }
 
@@ -163,6 +190,52 @@ mod tests {
         assert!(matches("Source/", "Nested/Source", true));
         assert!(!matches("Source/", "Nested/Source", false));
         assert!(matches("*\\Tests\\", "Project/Tests", true));
+    }
+
+    #[test]
+    fn subtree_exclusions_match_complete_relative_directory_paths() {
+        let matcher = GlobMatcher::parse(
+            r"*.rs;!{target,dist}/**;!src\生成\**;!**/cache[0-9]/**;!lib/*/tmp/**",
+        )
+        .unwrap();
+
+        for dir in [
+            "target",
+            "dist",
+            "src/生成",
+            r"src\生成",
+            "cache1",
+            "a/b/cache2",
+            "lib/a/tmp",
+        ] {
+            assert!(matcher.excludes_descendants(dir), "{dir}");
+        }
+        for dir in [
+            "target-old",
+            "Target",
+            "src/target",
+            "生成",
+            "cacheX",
+            "lib/a/b/tmp",
+        ] {
+            assert!(!matcher.excludes_descendants(dir), "{dir}");
+        }
+    }
+
+    #[test]
+    fn partial_or_directory_only_exclusions_leave_descendants_searchable() {
+        for pattern in [
+            "target/**",
+            "!target",
+            "!target/",
+            "!target/*",
+            "!target/**/",
+            "!target/**/*.tmp",
+            "!target/nested/**",
+        ] {
+            let matcher = GlobMatcher::parse(pattern).unwrap();
+            assert!(!matcher.excludes_descendants("target"), "{pattern}");
+        }
     }
 
     #[test]

@@ -217,6 +217,8 @@ Source/
 
 Patterns without a separator match basenames at any depth; patterns with `/` or `\` match normalized relative paths. `**` crosses directory separators, braces may be nested, a leading `!` excludes matches, and a trailing slash means directories only. Matching is deterministically case-sensitive on every platform. Hidden entries are skipped by default, directory symlinks are never traversed, and a configurable result limit prevents unbounded result lists.
 
+Use `*.rs;!target/**` to search for Rust files without entering the root's `target` directory. Use `*.rs;!**/target/**` to skip the contents of every `target` directory. The directory itself can still appear if it matches the query. A directory-only exclusion such as `!target/` hides the directory entry but leaves its contents searchable.
+
 ## Syntax highlighting
 
 Text previews in both the panel and finder use syntect's bundled grammars, detected from the filename, extension, or first-line shebang. Code, JSON, YAML, Markdown, and other recognized formats receive highlighting; unknown formats remain plain text. No external editor or syntax installation is required. Syntect uses the pure-Rust `regex-fancy` backend.
