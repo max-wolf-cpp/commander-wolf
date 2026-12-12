@@ -1,8 +1,8 @@
 class Cwolf < Formula
   desc "Dual-pane terminal file manager with Vim-style controls and media previews"
   homepage "https://github.com/max-wolf-cpp/commander-wolf"
-  url "https://github.com/max-wolf-cpp/commander-wolf/releases/download/v0.1.0/commander-wolf-0.1.0-macos-arm64.tar.gz"
-  sha256 "4581d919a137c8edc091ac63c6c16465eb111930c87706e8973e89d21ca39ba8"
+  url "https://github.com/max-wolf-cpp/commander-wolf/releases/download/v0.1.1/commander-wolf-0.1.1-macos-arm64.tar.gz"
+  sha256 "5344f64a3dd0f70468c4e18654710c7ba48bb64eb07d841cfeeb760978341ba7"
   license "MIT"
 
   depends_on arch: :arm64
