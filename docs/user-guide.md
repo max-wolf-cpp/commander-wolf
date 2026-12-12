@@ -197,6 +197,8 @@ This initial implementation creates new ZIPs and does not update existing archiv
 
 The finder opens in `INSERT` mode and starts no work until Enter submits a valid glob expression. Results stream from a cancellable background worker and become a sorted Vim-navigable list when the scan completes or is cancelled. In result `NORMAL` mode, `j`, `k`, counts, `gg`, `G`, `zz`, `H`, `M`, and `L` behave like panel navigation; `i` edits the pattern, Enter reveals the selected file or directory in its containing directory, and `q` or Esc closes the finder.
 
+While the finder scans, a moving square with a fading trail appears in the center of `Results` until the first matches arrive. A Braille spinner beside the count in `Find Files` stays active until the scan finishes or is cancelled. Icon-free mode uses ASCII indicators.
+
 Supported glob syntax includes:
 
 ```text

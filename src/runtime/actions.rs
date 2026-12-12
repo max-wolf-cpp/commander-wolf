@@ -62,7 +62,7 @@ pub(super) fn process_actions(
                 *theme = session_theme(config, state);
                 state.syntax_theme = config.syntax_theme()?;
                 state.syntax_enabled = config.syntax_enabled();
-                writer.draw(state, theme)?;
+                writer.draw(state, theme, resources.finder.animation_tick)?;
                 *ui_dirty = false;
             }
 

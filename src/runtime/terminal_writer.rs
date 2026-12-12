@@ -62,7 +62,12 @@ impl TerminalWriter {
             .map_err(|error| format!("cannot read terminal size: {error}"))
     }
 
-    pub fn draw(&mut self, state: &AppState, theme: &Theme) -> Result<(), String> {
+    pub fn draw(
+        &mut self,
+        state: &AppState,
+        theme: &Theme,
+        finder_tick: usize,
+    ) -> Result<(), String> {
         let wide_icons = self.wide_supplementary_icons
             && state.workspace.icon_mode == crate::icons::IconMode::NerdFont;
 
@@ -70,7 +75,7 @@ impl TerminalWriter {
         let mut repaint = Vec::new();
         self.terminal
             .draw(|frame| {
-                crate::ui::draw(frame, state, theme);
+                crate::ui::draw_with_finder_tick(frame, state, theme, finder_tick);
                 if wide_icons {
                     align_supplementary_icons(frame.buffer_mut());
                 }

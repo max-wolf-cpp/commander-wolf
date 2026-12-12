@@ -6,6 +6,7 @@ use crossterm::event::{Event, KeyEventKind};
 use crate::app::{Action, AppEvent, AppState, InputEvent, Notification};
 use crate::cli::Arguments;
 use crate::config::ConfigRuntime;
+use crate::finder::FinderMode;
 use crate::input::KeyResolver;
 use crate::terminal::TerminalSize;
 use crate::terminal_appearance::TerminalAppearance;
@@ -99,8 +100,12 @@ pub(super) fn run_event_loop(
             }
         }
 
+        if state.finder.mode == FinderMode::Searching {
+            ui_dirty |= finder_runtime.advance_animation(Instant::now());
+        }
+
         if ui_dirty {
-            writer.draw(&state, &theme)?;
+            writer.draw(&state, &theme, finder_runtime.animation_tick)?;
             ui_dirty = false;
         }
 

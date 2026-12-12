@@ -5,6 +5,7 @@ use ratatui::widgets::Block;
 use ratatui::widgets::canvas::{Canvas, Context, Line as CanvasLine};
 
 use crate::theme::Theme;
+use crate::ui::blend_color;
 
 pub(super) fn draw(
     frame: &mut Frame<'_>,
@@ -118,24 +119,6 @@ fn audio_envelope(levels: &[u16], samples: usize) -> Vec<f64> {
             amplitude.sqrt() * taper * 0.85
         })
         .collect()
-}
-
-fn blend_color(from: Color, to: Color, weight: f64) -> Color {
-    let (Color::Rgb(from_red, from_green, from_blue), Color::Rgb(to_red, to_green, to_blue)) =
-        (from, to)
-    else {
-        return if weight < 0.5 { from } else { to };
-    };
-
-    let channel = |from: u8, to: u8| {
-        (f64::from(from) * (1.0 - weight) + f64::from(to) * weight).round() as u8
-    };
-
-    Color::Rgb(
-        channel(from_red, to_red),
-        channel(from_green, to_green),
-        channel(from_blue, to_blue),
-    )
 }
 
 #[cfg(test)]

@@ -6,11 +6,14 @@ use ratatui::widgets::{Block, Borders, List, ListItem, Paragraph};
 
 use crate::app::AppState;
 use crate::finder::{FinderEntryKind, FinderMode, FinderResult, FinderState};
-use crate::icons::{EntryIconKind, resolve_for_theme};
+use crate::icons::{EntryIconKind, IconMode, resolve_for_theme};
 use crate::theme::Theme;
 use crate::workspace::PanelStyle;
 
 use super::layout::{PreviewLayout, preview_layout as resolve_preview_layout};
+use activity::SearchActivity;
+
+mod activity;
 
 const FINDER_MEDIA_PERCENT: u16 = 70;
 
@@ -77,7 +80,7 @@ pub fn preview_layout(area: Rect) -> PreviewLayout {
     resolve_layout(area).preview
 }
 
-pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
+pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme, tick: usize) {
     let layout = resolve_layout(frame.area());
     let background = Style::default().bg(theme.float_background);
     super::floating::clear(frame, layout.modal, theme.float_background);
@@ -89,8 +92,31 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
             Modifier::empty()
         });
 
-    draw_results(frame, layout, state, theme, background, title_style);
-    draw_input(frame, layout, state, theme, background, title_style);
+    for (area, title) in [(layout.results, "Results"), (layout.input, "Find Files")] {
+        super::chrome::draw_titled_block(
+            frame,
+            area,
+            Block::default()
+                .style(background)
+                .borders(Borders::ALL)
+                .border_set(theme.border_set())
+                .border_style(Style::default().fg(theme.active_border)),
+            title,
+            title_style,
+            background,
+        );
+    }
+
+    let activity = SearchActivity::new(tick, state.workspace.icon_mode == IconMode::None);
+    draw_results(
+        frame,
+        layout.results_inner,
+        state,
+        theme,
+        background,
+        activity,
+    );
+    draw_input(frame, layout.input_inner, state, theme, activity);
 
     super::preview::draw_with_chrome(
         frame,
@@ -109,28 +135,31 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
 
 fn draw_results(
     frame: &mut Frame<'_>,
-    layout: FinderLayout,
+    inner: Rect,
     state: &AppState,
     theme: &Theme,
     background: Style,
-    title_style: Style,
+    activity: SearchActivity,
 ) {
-    super::chrome::draw_titled_block(
-        frame,
-        layout.results,
-        Block::default()
-            .style(background)
-            .borders(Borders::ALL)
-            .border_set(theme.border_set())
-            .border_style(Style::default().fg(theme.active_border)),
-        "Results",
-        title_style,
-        background,
-    );
+    if inner.is_empty() {
+        return;
+    }
+
+    if state.finder.mode == FinderMode::Searching
+        && state.finder.results.is_empty()
+        && state.finder.error.is_none()
+    {
+        let row = Rect::new(inner.x, inner.y + inner.height / 2, inner.width, 1);
+        frame.render_widget(
+            activity.scanner(usize::from(inner.width), theme).centered(),
+            row,
+        );
+        return;
+    }
 
     let first = state.finder.viewport.scroll.min(state.finder.results.len());
     let last = first
-        .saturating_add(usize::from(layout.results_inner.height))
+        .saturating_add(usize::from(inner.height))
         .min(state.finder.results.len());
     let mut items = state.finder.results[first..last]
         .iter()
@@ -146,24 +175,14 @@ fn draw_results(
         })
         .collect::<Vec<_>>();
     if items.is_empty() {
-        let text = state
-            .finder
-            .error
-            .as_deref()
-            .unwrap_or(match state.finder.mode {
-                FinderMode::Searching => "Searching…",
-                _ => "No results",
-            });
-        items.push(
-            ListItem::new(text).style(background.fg(if state.finder.error.is_some() {
-                theme.error
-            } else {
-                theme.inactive_title
-            })),
-        );
+        let message = match state.finder.error.as_deref() {
+            Some(error) => Line::styled(error, background.fg(theme.error)),
+            None => Line::styled("No results", background.fg(theme.inactive_title)),
+        };
+        items.push(ListItem::new(message));
     }
 
-    frame.render_widget(List::new(items).style(background), layout.results_inner);
+    frame.render_widget(List::new(items).style(background), inner);
 }
 
 fn result_item<'a>(
@@ -226,51 +245,48 @@ fn result_item<'a>(
 
 fn draw_input(
     frame: &mut Frame<'_>,
-    layout: FinderLayout,
+    inner: Rect,
     state: &AppState,
     theme: &Theme,
-    background: Style,
-    title_style: Style,
+    activity: SearchActivity,
 ) {
-    let status = finder_status(&state.finder);
-    let prefix = format!("> {}", state.finder.pattern);
-    let right = if state.pending_keys.is_empty() {
-        status
+    if inner.is_empty() {
+        return;
+    }
+
+    let prompt = Line::styled(format!("> {}", state.finder.pattern), theme.text);
+    let available = usize::from(inner.width);
+    let searching = state.finder.mode == FinderMode::Searching && state.finder.error.is_none();
+    let mut status = finder_status(&state.finder);
+    if !state.pending_keys.is_empty() {
+        status.push_str("  ");
+        status.push_str(&state.pending_keys);
+    }
+
+    let label = Span::styled(status, theme.inactive_title);
+    let mut right = Line::default();
+    if searching && available >= label.width() + 2 {
+        right.push_span(activity.spinner(theme));
+        right.push_span(" ");
+    }
+    right.push_span(label);
+
+    // Keep the running count visible even when a long pattern fills the input.
+    let prompt_width = if searching {
+        available.saturating_sub(right.width() + 1)
     } else {
-        format!("{status}  {}", state.pending_keys)
+        prompt.width().min(available)
     };
+    let scroll = prompt.width().saturating_sub(prompt_width);
+    let cursor = prompt.width().min(available - 1) as u16;
+    let left = Rect::new(inner.x, inner.y, prompt_width as u16, 1);
+    let status_width = (available - prompt_width).min(right.width()) as u16;
+    let status_area = Rect::new(inner.right() - status_width, inner.y, status_width, 1);
+    frame.render_widget(Paragraph::new(prompt).scroll((0, scroll as u16)), left);
+    frame.render_widget(right, status_area);
 
-    super::chrome::draw_titled_block(
-        frame,
-        layout.input,
-        Block::default()
-            .style(background)
-            .borders(Borders::ALL)
-            .border_set(theme.border_set())
-            .border_style(Style::default().fg(theme.active_border)),
-        "Find Files",
-        title_style,
-        background,
-    );
-    let available = usize::from(layout.input_inner.width);
-    let gap = available.saturating_sub(prefix.chars().count() + right.chars().count());
-    frame.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(prefix.clone(), background.fg(theme.text)),
-            Span::raw(" ".repeat(gap)),
-            Span::styled(right, background.fg(theme.inactive_title)),
-        ]))
-        .style(background),
-        layout.input_inner,
-    );
-
-    if state.finder.mode == FinderMode::Insert && layout.input_inner.width > 0 {
-        let cursor = prefix
-            .chars()
-            .count()
-            .min(usize::from(layout.input_inner.width.saturating_sub(1)))
-            as u16;
-        frame.set_cursor_position((layout.input_inner.x + cursor, layout.input_inner.y));
+    if state.finder.mode == FinderMode::Insert {
+        frame.set_cursor_position((inner.x + cursor, inner.y));
     }
 }
 
@@ -281,7 +297,7 @@ fn finder_status(finder: &FinderState) -> String {
 
     match finder.mode {
         FinderMode::Insert => "INSERT".to_owned(),
-        FinderMode::Searching => format!("Searching… {}", finder.results.len()),
+        FinderMode::Searching => finder.results.len().to_string(),
         FinderMode::Normal => {
             let mut value = format!(
                 "{} / {}",

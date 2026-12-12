@@ -1,6 +1,6 @@
 use ratatui::Frame;
 use ratatui::buffer::CellDiffOption;
-use ratatui::style::Style;
+use ratatui::style::{Color, Style};
 use ratatui::widgets::{Block, Borders};
 
 use crate::app::AppState;
@@ -34,6 +34,15 @@ mod status_line;
 mod viewer;
 
 pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
+    draw_with_finder_tick(frame, state, theme, 0);
+}
+
+pub(crate) fn draw_with_finder_tick(
+    frame: &mut Frame<'_>,
+    state: &AppState,
+    theme: &Theme,
+    finder_tick: usize,
+) {
     let preview_panel = (!state.finder.is_open() && !state.directory_tree.open)
         .then(|| state.workspace.preview_panel())
         .flatten();
@@ -47,7 +56,7 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
 
     draw_workspace(frame, layout, preview_panel, state, theme);
     footer::draw(frame, layout, state, theme);
-    draw_overlays(frame, state, theme);
+    draw_overlays(frame, state, theme, finder_tick);
 }
 
 pub fn mark_media_viewport_skipped(
@@ -133,9 +142,9 @@ fn draw_panel_gap(
     }
 }
 
-fn draw_overlays(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
+fn draw_overlays(frame: &mut Frame<'_>, state: &AppState, theme: &Theme, finder_tick: usize) {
     if state.finder.is_open() {
-        finder::draw(frame, state, theme);
+        finder::draw(frame, state, theme, finder_tick);
     }
 
     if state.directory_tree.open {
@@ -152,6 +161,24 @@ fn draw_overlays(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
 
 pub(super) fn separator_horizontal(theme: &Theme) -> &'static str {
     theme.separator_style.horizontal()
+}
+
+fn blend_color(from: Color, to: Color, weight: f64) -> Color {
+    let (Color::Rgb(from_red, from_green, from_blue), Color::Rgb(to_red, to_green, to_blue)) =
+        (from, to)
+    else {
+        return if weight < 0.5 { from } else { to };
+    };
+
+    let channel = |from: u8, to: u8| {
+        (f64::from(from) * (1.0 - weight) + f64::from(to) * weight).round() as u8
+    };
+
+    Color::Rgb(
+        channel(from_red, to_red),
+        channel(from_green, to_green),
+        channel(from_blue, to_blue),
+    )
 }
 
 #[cfg(test)]
