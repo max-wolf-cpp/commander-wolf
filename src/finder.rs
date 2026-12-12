@@ -46,6 +46,7 @@ pub struct FinderState {
     pub generation: u64,
     pub skipped: usize,
     pub truncated: bool,
+    pub cancelled: bool,
     pub error: Option<String>,
 }
 
@@ -72,6 +73,7 @@ impl Default for FinderState {
             generation: 0,
             skipped: 0,
             truncated: false,
+            cancelled: false,
             error: None,
         }
     }

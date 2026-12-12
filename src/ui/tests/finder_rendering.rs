@@ -1,12 +1,12 @@
 use ratatui::buffer::Buffer;
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
 
 use super::*;
 use crate::app::{Action, update};
 use crate::finder::{FinderEntryKind, FinderResult};
 use crate::workspace::SelectionMotion;
 
-fn searching(columns: u16, pattern: &str) -> AppState {
+fn opened(columns: u16) -> AppState {
     let mut state = AppState::new(
         PathBuf::from("."),
         "test".into(),
@@ -15,6 +15,11 @@ fn searching(columns: u16, pattern: &str) -> AppState {
     );
     state.workspace.icon_mode = IconMode::Unicode;
     update(&mut state, Action::FinderOpen);
+    state
+}
+
+fn searching(columns: u16, pattern: &str) -> AppState {
+    let mut state = opened(columns);
     state.finder.pattern = pattern.into();
     update(&mut state, Action::FinderSubmit);
     state
@@ -43,6 +48,175 @@ fn render_tick(state: &AppState, theme: &Theme, tick: usize) -> Buffer {
         .draw(|frame| draw_with_finder_tick(frame, state, theme, tick))
         .unwrap();
     terminal.backend().buffer().clone()
+}
+
+fn row_text(buffer: &Buffer, area: ratatui::layout::Rect, offset: u16) -> String {
+    (area.x..area.right())
+        .map(|x| buffer[(x, area.y + offset)].symbol())
+        .collect()
+}
+
+#[test]
+fn empty_results_distinguish_a_new_query_an_error_a_stop_and_a_completed_scan() {
+    let mut state = opened(100);
+    let theme = Theme::emergency_monochrome();
+    let pane = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    let message = |state: &AppState| row_text(&render_tick(state, &theme, 0), pane, 0);
+    assert!(message(&state).trim().is_empty());
+    assert!(state.finder.pattern.is_empty());
+
+    update(&mut state, Action::FinderSubmit);
+    assert_eq!(
+        message(&state).trim(),
+        state.finder.error.as_deref().unwrap()
+    );
+    update(&mut state, Action::FinderPushCharacter('*'));
+    update(&mut state, Action::FinderSubmit);
+    update(&mut state, Action::FinderCancel);
+    assert_eq!(message(&state).trim(), "Search stopped");
+
+    update(&mut state, Action::FinderEnterInsert);
+    update(&mut state, Action::FinderSubmit);
+    let generation = state.finder.generation;
+    update(
+        &mut state,
+        Action::FinderCompleted {
+            generation,
+            skipped: 0,
+            truncated: false,
+            cancelled: false,
+        },
+    );
+    assert_eq!(message(&state).trim(), "No results");
+}
+
+#[test]
+fn narrow_input_keeps_invalid_patterns_visible_below_the_error() {
+    let mut state = opened(40);
+    let theme = Theme::emergency_monochrome();
+    let layout = finder::resolve_layout(state.terminal_size.area());
+    state.finder.pattern = "[файл".into();
+    let buffer = render_tick(&state, &theme, 0);
+    assert!(row_text(&buffer, layout.results_inner, 0).trim().is_empty());
+
+    update(&mut state, Action::FinderSubmit);
+    let buffer = render_tick(&state, &theme, 0);
+    assert!(state.finder.error.is_some());
+    assert_eq!(row_text(&buffer, layout.input_inner, 0).trim(), "> [файл");
+}
+
+#[test]
+fn result_rows_keep_icons_directory_slashes_and_selection_contrast() {
+    let mut state = searching(100, "*");
+    stream_result(&mut state, "src/main.rs");
+    stream_result(&mut state, "src/tests");
+    state.finder.results[1].kind = FinderEntryKind::Directory;
+    stream_result(&mut state, "main.rs");
+    stream_result(&mut state, "src/.настройки");
+    state.finder.results[3].is_hidden = true;
+    let mut theme = Theme::emergency_monochrome();
+    theme.inactive_title = Color::Gray;
+    theme.directory = Color::Blue;
+    theme.hidden = Color::DarkGray;
+    theme.selected_text = Color::Black;
+    theme.selected = Color::Cyan;
+    let pane = finder::resolve_layout(state.terminal_size.area()).results_inner;
+
+    let buffer = render_tick(&state, &theme, 0);
+    assert_eq!(row_text(&buffer, pane, 0).trim(), "🗎 main.rs  src");
+    assert_eq!(row_text(&buffer, pane, 1).trim(), "🗀 tests/  src");
+    assert_eq!(row_text(&buffer, pane, 2).trim(), "🗎 main.rs");
+    for x in [pane.x + 1, pane.x + 3, pane.x + 12] {
+        assert_eq!(buffer[(x, pane.y)].fg, theme.selected_text);
+        assert_eq!(buffer[(x, pane.y)].bg, theme.selected);
+    }
+    assert_eq!(buffer[(pane.x + 3, pane.y + 1)].fg, theme.directory);
+    assert_eq!(buffer[(pane.x + 11, pane.y + 1)].fg, theme.hidden);
+    assert!(
+        buffer[(pane.x + 3, pane.y)]
+            .modifier
+            .contains(Modifier::BOLD)
+    );
+    assert!(
+        buffer[(pane.x + 8, pane.y + 1)]
+            .modifier
+            .contains(Modifier::BOLD)
+    );
+    assert_eq!(row_text(&buffer, pane, 3).trim(), "🗎 .настройки  src");
+    assert_eq!(buffer[(pane.x + 3, pane.y + 3)].fg, theme.hidden);
+
+    state.workspace.icon_mode = IconMode::None;
+    let buffer = render_tick(&state, &theme, 0);
+    assert_eq!(row_text(&buffer, pane, 1).trim(), "tests/  src");
+}
+
+#[test]
+fn selection_brightens_only_the_current_parent_and_keeps_both_names_bold() {
+    let mut state = searching(100, "*.lua");
+    stream_result(&mut state, "visual/init.lua");
+    stream_result(&mut state, "workspace/init.lua");
+    let pane = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    let mut theme = Theme::emergency_monochrome();
+    theme.text = Color::Rgb(205, 214, 244);
+    theme.selected_text = theme.text;
+    theme.inactive_title = Color::Rgb(166, 173, 200);
+    theme.hidden = Color::Rgb(108, 112, 134);
+    let muted = Color::Rgb(127, 132, 156);
+
+    for selected in 0..2 {
+        if selected == 1 {
+            update(
+                &mut state,
+                Action::FinderSelect {
+                    motion: SelectionMotion::Next,
+                    count: None,
+                },
+            );
+        }
+
+        let buffer = render_tick(&state, &theme, 0);
+        for row in 0..2 {
+            let y = pane.y + row;
+            let icon = &buffer[(pane.x + 1, y)];
+            let name = &buffer[(pane.x + 3, y)];
+            let path = &buffer[(pane.x + 13, y)];
+            assert!(!icon.modifier.contains(Modifier::BOLD));
+            assert!(name.modifier.contains(Modifier::BOLD));
+            assert_eq!(name.fg, theme.text);
+            assert!(!path.modifier.contains(Modifier::BOLD));
+            assert_eq!(
+                path.fg,
+                if selected == row {
+                    theme.inactive_title
+                } else {
+                    muted
+                }
+            );
+        }
+    }
+}
+
+#[test]
+fn narrow_rows_keep_nearest_folders_and_preserve_unicode_names_and_extensions() {
+    let mut state = searching(70, "*.rs");
+    state.workspace.icon_mode = IconMode::None;
+    let path = "src/app/update/tests/finder.rs";
+    stream_result(&mut state, path);
+    stream_result(&mut state, "src/e\u{301}工程abcdefghij.rs");
+    let theme = Theme::emergency_monochrome();
+    let pane = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    let buffer = render_tick(&state, &theme, 0);
+    assert_eq!(
+        row_text(&buffer, pane, 0).trim(),
+        "finder.rs  …/update/tests"
+    );
+    assert_eq!(state.finder.selected_result().unwrap().relative_path, path);
+
+    state.terminal_size.columns = 40;
+    let pane = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    let buffer = render_tick(&state, &theme, 0);
+    assert_eq!(buffer[(pane.x + 1, pane.y + 1)].symbol(), "e\u{301}");
+    assert!(row_text(&buffer, pane, 1).ends_with("abcd….rs"));
 }
 
 #[test]
@@ -96,26 +270,47 @@ fn scanner_follows_streamed_results_until_the_search_stops() {
     stream_result(&mut state, "src/main.rs");
     let buffer = render_tick(&state, &theme, 2);
     let text = buffer_text(&buffer);
-    assert!(text.contains("src/main.rs"));
+    assert!(text.contains("main.rs  src"));
     assert_eq!(buffer[(results.x + 2, results.y + 1)].symbol(), "■");
     assert!(text.contains("⠙ 1 / 1"));
 
     stream_result(&mut state, "src/ui.rs");
     let buffer = render_tick(&state, &theme, 4);
     let text = buffer_text(&buffer);
-    assert!(text.contains("src/ui.rs"));
+    assert!(text.contains("ui.rs  src"));
     assert_eq!(text.matches('■').count(), 1);
     assert_eq!(buffer[(results.x + 4, results.y + 2)].symbol(), "■");
     assert!(text.contains("⠹ 1 / 2"));
 
-    for action in [
-        Action::FinderCancel,
-        Action::FinderCompleted {
-            generation,
-            skipped: 0,
-            truncated: false,
-            cancelled: false,
-        },
+    for (action, expected) in [
+        (Action::FinderCancel, "1 / 2 · stopped"),
+        (
+            Action::FinderCompleted {
+                generation,
+                skipped: 0,
+                truncated: false,
+                cancelled: true,
+            },
+            "1 / 2 · stopped",
+        ),
+        (
+            Action::FinderCompleted {
+                generation,
+                skipped: 0,
+                truncated: false,
+                cancelled: false,
+            },
+            "1 / 2",
+        ),
+        (
+            Action::FinderCompleted {
+                generation,
+                skipped: 0,
+                truncated: true,
+                cancelled: false,
+            },
+            "1 / 2 · truncated",
+        ),
     ] {
         let mut stopped = state.clone();
         update(&mut stopped, action);
@@ -123,7 +318,8 @@ fn scanner_follows_streamed_results_until_the_search_stops() {
         assert_eq!(buffer, render_tick(&stopped, &theme, 4));
         let text = buffer_text(&buffer);
         assert!(!text.contains('■'));
-        assert!(text.contains("1 / 2"));
+        let input = finder::resolve_layout(state.terminal_size.area()).input_inner;
+        assert!(row_text(&buffer, input, 0).ends_with(expected));
     }
 }
 
@@ -271,6 +467,38 @@ fn finder_activity_fits_long_unicode_queries_and_icon_free_terminals() {
 }
 
 #[test]
+fn long_input_keeps_the_cursor_after_whole_graphemes_and_the_final_count_visible() {
+    let mut state = opened(40);
+    state.finder.pattern = "abc目录/文件/e\u{301}tail.rs".into();
+    let theme = Theme::emergency_monochrome();
+    let input = finder::resolve_layout(state.terminal_size.area()).input_inner;
+    let mut terminal = Terminal::new(TestBackend::new(40, 24)).unwrap();
+    terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(input.x, input.y)].symbol(), "文");
+    assert!(row_text(buffer, input, 0).ends_with("/e\u{301}tail.rs "));
+    assert_eq!(
+        terminal.backend().cursor_position(),
+        (input.right() - 1, input.y).into()
+    );
+
+    update(&mut state, Action::FinderSubmit);
+    stream_result(&mut state, "abc目录/文件/e\u{301}tail.rs");
+    let generation = state.finder.generation;
+    update(
+        &mut state,
+        Action::FinderCompleted {
+            generation,
+            skipped: 0,
+            truncated: false,
+            cancelled: false,
+        },
+    );
+    let buffer = render_tick(&state, &theme, 0);
+    assert_eq!(row_text(&buffer, input, 0), "e\u{301}tail.rs 1 / 1");
+}
+
+#[test]
 fn narrow_input_compacts_the_live_position_before_falling_back_to_the_total() {
     let theme = Theme::emergency_monochrome();
     for (columns, expected) in [(10, "1/2"), (6, "2")] {
@@ -279,11 +507,19 @@ fn narrow_input_compacts_the_live_position_before_falling_back_to_the_total() {
         stream_result(&mut state, "second.rs");
         let input = finder::resolve_layout(state.terminal_size.area()).input_inner;
         let buffer = render_tick(&state, &theme, 0);
-        let status: String = (input.x..input.right())
-            .map(|x| buffer[(x, input.y)].symbol())
-            .collect();
-        assert_eq!(status, expected);
+        assert_eq!(row_text(&buffer, input, 0), expected);
     }
+}
+
+#[test]
+fn compact_stop_label_leaves_space_for_the_query_tail() {
+    let mut state = searching(40, "**/каталог/文件");
+    stream_result(&mut state, "каталог/文件");
+    update(&mut state, Action::FinderCancel);
+    let input = finder::resolve_layout(state.terminal_size.area()).input_inner;
+    let buffer = render_tick(&state, &Theme::emergency_monochrome(), 0);
+    assert_eq!(buffer[(input.x, input.y)].symbol(), "件");
+    assert!(row_text(&buffer, input, 0).ends_with(" 1/1 stopped"));
 }
 
 #[test]

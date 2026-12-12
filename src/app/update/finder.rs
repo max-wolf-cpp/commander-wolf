@@ -75,11 +75,12 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             generation,
             skipped,
             truncated,
-            cancelled: _,
+            cancelled,
         } => {
             if state.finder.mode == FinderMode::Searching && generation == state.finder.generation {
                 state.finder.skipped = skipped;
                 state.finder.truncated = truncated;
+                state.finder.cancelled = cancelled;
                 state.finder.finalize();
             }
             Vec::new()
@@ -145,6 +146,7 @@ fn cancel_finder(state: &mut AppState) -> Vec<Effect> {
             Vec::new()
         }
         FinderMode::Searching => {
+            state.finder.cancelled = true;
             state.finder.finalize();
             vec![Effect::CancelFinderSearch]
         }
@@ -185,6 +187,7 @@ fn submit_finder(state: &mut AppState) -> Vec<Effect> {
     state.finder.viewport.scroll = 0;
     state.finder.skipped = 0;
     state.finder.truncated = false;
+    state.finder.cancelled = false;
     state.finder.error = None;
     state.finder.mode = FinderMode::Searching;
     state.preview.clear();

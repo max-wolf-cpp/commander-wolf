@@ -195,7 +195,9 @@ This initial implementation creates new ZIPs and does not update existing archiv
 
 `/` searches only the current panel's in-memory directory entries. Matching is case-sensitive substring search, updates while Unicode text is entered, highlights every occurrence, and wraps around the list. Esc before Enter cancels the draft and restores its original selection. Enter confirms the query and keeps `SEARCH` mode visible; `n`, `N`, `5n`, and `3N` then repeat it without recursively accessing the filesystem. Esc after confirmation returns to `NORMAL`, removes the search highlights, disables `n` / `N`, and leaves the current selection in place.
 
-The finder opens in `INSERT` mode and starts no work until Enter submits a valid glob expression. The background worker sends the first match immediately so the finder can display it and start its preview. More results arrive in batches as the scan progresses.
+The finder opens in `INSERT` mode with an empty input and a blank `Results` pane. Press Enter to submit a valid glob expression. The background worker sends the first match immediately so the finder can display it and start its preview. More results arrive in batches as the scan progresses.
+
+Each row shows the name in bold, followed by the parent folder relative to the search root. The finder dims the folder path except on the selected row. Directory names end in `/`. In narrow panes, the finder keeps the nearest folders and preserves the file extension when possible. The preview metadata shows the full path.
 
 As soon as matches appear, navigate them with `j`, `k`, Up, Down, counts, `gg`, `G`, `zz`, `H`, `M`, and `L`. The preview follows the selection. During a scan, `G` selects the last match received so far. New matches leave that selection in place.
 
@@ -203,7 +205,9 @@ Press Enter to stop scanning and reveal the selected entry in its containing dir
 
 While the finder scans, a moving square with a fading trail starts on the first line of `Results` and moves down as matches arrive. When the pane fills, the animation stays on the last line until the scan stops. If only one line fits, the first match takes its place.
 
-`Find Files` shows a Braille spinner beside `0` until the first match. The counter then shows the selected position and the number of matches found so far. For example, `8 / 14` means the eighth of fourteen matches is selected. The spinner stays active until the scan stops. Icon-free mode uses ASCII indicators.
+`Find Files` shows a Braille spinner beside `0` until the first match. The counter then shows the selected position and the number of matches found so far. For example, `8 / 14` means the eighth of fourteen matches is selected. Long patterns scroll to keep the end of the query and the counter visible. The spinner stays active until the scan stops. Icon-free mode uses ASCII indicators.
+
+After Esc, `stopped` marks a partial list. If you stop before the first match, `Results` shows `Search stopped`. A completed search without matches shows `No results`. The `truncated` label means the scan reached the result limit.
 
 Supported glob syntax includes:
 
