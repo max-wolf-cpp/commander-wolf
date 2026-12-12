@@ -48,13 +48,24 @@ fn finder_streams_current_generation_sorts_navigates_and_reveals() {
         &mut state,
         Action::FinderResultsAdded {
             generation,
-            results: vec![result("z.png"), result("a.png")],
+            results: vec![result("z.png")],
         },
     );
     assert!(preview_effects.iter().any(|effect| matches!(
         effect,
         Effect::PreparePreviewMedia { path, .. } if path == &PathBuf::from("z.png")
     )));
+    assert_eq!(state.preview.path, Some(PathBuf::from("z.png")));
+
+    let later_effects = update(
+        &mut state,
+        Action::FinderResultsAdded {
+            generation,
+            results: vec![result("a.png")],
+        },
+    );
+    assert!(later_effects.is_empty());
+    assert_eq!(state.finder.mode, FinderMode::Searching);
     assert_eq!(state.preview.path, Some(PathBuf::from("z.png")));
 
     update(
@@ -68,6 +79,8 @@ fn finder_streams_current_generation_sorts_navigates_and_reveals() {
     );
     assert_eq!(state.finder.mode, FinderMode::Normal);
     assert_eq!(state.finder.results[0].relative_path, "a.png");
+    assert_eq!(state.finder.selected, 1);
+    assert_eq!(state.preview.path, Some(PathBuf::from("z.png")));
     let preview_effects = update(
         &mut state,
         Action::FinderSelect {

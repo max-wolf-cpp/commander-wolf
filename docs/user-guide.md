@@ -195,9 +195,11 @@ This initial implementation creates new ZIPs and does not update existing archiv
 
 `/` searches only the current panel's in-memory directory entries. Matching is case-sensitive substring search, updates while Unicode text is entered, highlights every occurrence, and wraps around the list. Esc before Enter cancels the draft and restores its original selection. Enter confirms the query and keeps `SEARCH` mode visible; `n`, `N`, `5n`, and `3N` then repeat it without recursively accessing the filesystem. Esc after confirmation returns to `NORMAL`, removes the search highlights, disables `n` / `N`, and leaves the current selection in place.
 
-The finder opens in `INSERT` mode and starts no work until Enter submits a valid glob expression. Results stream from a cancellable background worker and become a sorted Vim-navigable list when the scan completes or is cancelled. In result `NORMAL` mode, `j`, `k`, counts, `gg`, `G`, `zz`, `H`, `M`, and `L` behave like panel navigation; `i` edits the pattern, Enter reveals the selected file or directory in its containing directory, and `q` or Esc closes the finder.
+The finder opens in `INSERT` mode and starts no work until Enter submits a valid glob expression. The background worker sends the first match immediately so the finder can display it and start its preview. More results arrive in batches as the scan progresses.
 
-While the finder scans, a moving square with a fading trail appears in the center of `Results` until the first matches arrive. A Braille spinner beside the count in `Find Files` stays active until the scan finishes or is cancelled. Icon-free mode uses ASCII indicators.
+When the scan finishes or you press Esc to stop it, the finder sorts the results and keeps the same entry selected. In result `NORMAL` mode, `j`, `k`, counts, `gg`, `G`, `zz`, `H`, `M`, and `L` behave like panel navigation. Press `i` to edit the pattern, Enter to reveal the selection in its containing directory, or `q` or Esc to close the finder.
+
+While the finder scans, a moving square with a fading trail starts on the first line of `Results` and moves down as matches arrive. When the pane fills, the animation stays on the last line until the scan stops. If only one line fits, the first match takes its place. A Braille spinner beside the count in `Find Files` stays active throughout the scan. Icon-free mode uses ASCII indicators.
 
 Supported glob syntax includes:
 

@@ -19,6 +19,22 @@ fn searching(columns: u16, pattern: &str) -> AppState {
     state
 }
 
+fn stream_result(state: &mut AppState, path: &str) {
+    let generation = state.finder.generation;
+    update(
+        state,
+        Action::FinderResultsAdded {
+            generation,
+            results: vec![FinderResult {
+                absolute_path: path.into(),
+                relative_path: path.into(),
+                kind: FinderEntryKind::File,
+                is_hidden: false,
+            }],
+        },
+    );
+}
+
 fn render_tick(state: &AppState, theme: &Theme, tick: usize) -> Buffer {
     let size = state.terminal_size;
     let mut terminal = Terminal::new(TestBackend::new(size.columns, size.rows)).unwrap();
@@ -29,15 +45,15 @@ fn render_tick(state: &AppState, theme: &Theme, tick: usize) -> Buffer {
 }
 
 #[test]
-fn searching_centers_the_scanner_and_spins_beside_the_count() {
+fn searching_starts_the_scanner_on_the_first_line_and_spins_beside_the_count() {
     let state = searching(100, "ui.cpp");
     let mut theme = Theme::emergency_monochrome();
     theme.mode_search = Color::Rgb(200, 100, 80);
     theme.hidden = Color::Rgb(20, 20, 20);
     let layout = finder::resolve_layout(state.terminal_size.area());
     let results = layout.results_inner;
-    let y = results.y + results.height / 2;
-    let start = results.x + (results.width - 10) / 2;
+    let y = results.y;
+    let start = results.x;
     let input = layout.input_inner;
 
     for (tick, spinner, scanner) in [
@@ -70,27 +86,26 @@ fn searching_centers_the_scanner_and_spins_beside_the_count() {
 }
 
 #[test]
-fn streamed_results_replace_the_scanner_and_stopping_removes_the_spinner() {
+fn scanner_follows_streamed_results_until_the_search_stops() {
     let mut state = searching(100, "*.rs");
     let theme = Theme::emergency_monochrome();
     let generation = state.finder.generation;
-    update(
-        &mut state,
-        Action::FinderResultsAdded {
-            generation,
-            results: vec![FinderResult {
-                absolute_path: "src/main.rs".into(),
-                relative_path: "src/main.rs".into(),
-                kind: FinderEntryKind::File,
-                is_hidden: false,
-            }],
-        },
-    );
+    let results = finder::resolve_layout(state.terminal_size.area()).results_inner;
 
-    let text = buffer_text(&render_tick(&state, &theme, 2));
+    stream_result(&mut state, "src/main.rs");
+    let buffer = render_tick(&state, &theme, 2);
+    let text = buffer_text(&buffer);
     assert!(text.contains("src/main.rs"));
-    assert!(!text.contains('■'));
+    assert_eq!(buffer[(results.x + 2, results.y + 1)].symbol(), "■");
     assert!(text.contains("⠙ 1"));
+
+    stream_result(&mut state, "src/ui.rs");
+    let buffer = render_tick(&state, &theme, 4);
+    let text = buffer_text(&buffer);
+    assert!(text.contains("src/ui.rs"));
+    assert_eq!(text.matches('■').count(), 1);
+    assert_eq!(buffer[(results.x + 4, results.y + 2)].symbol(), "■");
+    assert!(text.contains("⠹ 2"));
 
     for action in [
         Action::FinderCancel,
@@ -105,8 +120,54 @@ fn streamed_results_replace_the_scanner_and_stopping_removes_the_spinner() {
         update(&mut stopped, action);
         let buffer = render_tick(&stopped, &theme, 3);
         assert_eq!(buffer, render_tick(&stopped, &theme, 4));
-        assert!(buffer_text(&buffer).contains("1 / 1"));
+        let text = buffer_text(&buffer);
+        assert!(!text.contains('■'));
+        assert!(text.contains("1 / 2"));
     }
+}
+
+#[test]
+fn a_full_results_pane_lends_its_last_row_to_the_scanner_during_search() {
+    let mut state = searching(100, "*.rs");
+    state.terminal_size.rows = 10;
+    let theme = Theme::emergency_monochrome();
+    let results = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    assert_eq!(results.height, 3);
+    for name in ["first.rs", "second.rs", "third.rs", "z.rs"] {
+        stream_result(&mut state, name);
+    }
+
+    let buffer = render_tick(&state, &theme, 0);
+    let text = buffer_text(&buffer);
+    assert!(text.contains("first.rs"));
+    assert!(text.contains("second.rs"));
+    assert!(!text.contains("third.rs"));
+    assert_eq!(buffer[(results.x, results.bottom() - 1)].symbol(), "■");
+    assert!(text.contains("⠋ 4"));
+
+    update(&mut state, Action::FinderCancel);
+    let text = buffer_text(&render_tick(&state, &theme, 0));
+    assert!(text.contains("third.rs"));
+    assert!(!text.contains('■'));
+}
+
+#[test]
+fn a_single_results_row_prioritizes_the_first_match() {
+    let mut state = searching(100, "*.rs");
+    state.terminal_size.rows = 8;
+    let theme = Theme::emergency_monochrome();
+    let results = finder::resolve_layout(state.terminal_size.area()).results_inner;
+    assert_eq!(results.height, 1);
+    assert_eq!(
+        render_tick(&state, &theme, 0)[(results.x, results.y)].symbol(),
+        "■"
+    );
+
+    stream_result(&mut state, "first.rs");
+    let text = buffer_text(&render_tick(&state, &theme, 0));
+    assert!(text.contains("first.rs"));
+    assert!(!text.contains('■'));
+    assert!(text.contains("⠋ 1"));
 }
 
 #[test]
@@ -138,8 +199,7 @@ fn narrow_results_keep_the_scanner_inside_the_frame() {
         let text = buffer_text(&buffer);
         assert_eq!(text.matches('■').count(), usize::from(!results.is_empty()));
         if !results.is_empty() {
-            let y = results.y + results.height / 2;
-            assert!((results.x..results.right()).any(|x| buffer[(x, y)].symbol() == "■"));
+            assert!((results.x..results.right()).any(|x| buffer[(x, results.y)].symbol() == "■"));
         }
     }
 }

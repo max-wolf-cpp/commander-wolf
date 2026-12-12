@@ -2,10 +2,12 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use crate::finder::{FinderEntryKind, FinderOptions, FinderResult, GlobMatcher};
 
 const BATCH_SIZE: usize = 64;
+const BATCH_INTERVAL: Duration = Duration::from_millis(40);
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FinderWalkOutcome {
@@ -19,16 +21,44 @@ pub fn walk(
     matcher: &GlobMatcher,
     options: FinderOptions,
     cancelled: &AtomicBool,
+    publish: impl FnMut(Vec<FinderResult>) -> bool,
+) -> Result<FinderWalkOutcome, String> {
+    walk_with_clock(root, matcher, options, cancelled, publish, Instant::now)
+}
+
+fn walk_with_clock(
+    root: &Path,
+    matcher: &GlobMatcher,
+    options: FinderOptions,
+    cancelled: &AtomicBool,
     mut publish: impl FnMut(Vec<FinderResult>) -> bool,
+    mut now: impl FnMut() -> Instant,
 ) -> Result<FinderWalkOutcome, String> {
     let root = resolve_root(root)?;
 
     let mut outcome = FinderWalkOutcome::default();
     let mut directories = vec![root.clone()];
-    let mut batch = Vec::with_capacity(BATCH_SIZE);
+    let mut batch = Vec::with_capacity(1);
     let mut matched = 0usize;
+
+    let mut last_publish = None;
+    let mut publish_if_ready = |batch: &mut Vec<FinderResult>| {
+        if batch.is_empty() {
+            return true;
+        }
+
+        let current = now();
+        let due = last_publish.is_none_or(|last| current.duration_since(last) >= BATCH_INTERVAL);
+        if !due && batch.len() < BATCH_SIZE {
+            return true;
+        }
+
+        last_publish = Some(current);
+        publish(std::mem::take(batch))
+    };
+
     while let Some(directory) = directories.pop() {
-        if cancelled.load(Ordering::Relaxed) {
+        if cancelled.load(Ordering::Relaxed) || !publish_if_ready(&mut batch) {
             outcome.cancelled = true;
             break;
         }
@@ -47,7 +77,8 @@ pub fn walk(
             }
         };
         for entry in entries {
-            if cancelled.load(Ordering::Relaxed) {
+            // Sparse matches must reach the UI even while subsequent entries are filtered out.
+            if cancelled.load(Ordering::Relaxed) || !publish_if_ready(&mut batch) {
                 outcome.cancelled = true;
                 break;
             }
@@ -98,7 +129,7 @@ pub fn walk(
                     kind,
                 });
                 matched += 1;
-                if batch.len() == BATCH_SIZE && !publish(std::mem::take(&mut batch)) {
+                if !publish_if_ready(&mut batch) {
                     outcome.cancelled = true;
                     break;
                 }
@@ -275,6 +306,90 @@ mod tests {
         let results = collect(&root.0, "*.txt", true, 100);
         assert_eq!(results.len(), 2);
         assert!(results.iter().all(|result| result.is_hidden));
+    }
+
+    #[test]
+    fn first_match_can_stop_the_walk_before_descending() {
+        let root = TestDirectory::new();
+        fs::create_dir(root.0.join("nested")).unwrap();
+        fs::write(root.0.join("first.txt"), "x").unwrap();
+        fs::write(root.0.join("nested/later.txt"), "x").unwrap();
+
+        let cancelled = AtomicBool::new(false);
+        let outcome = walk(
+            &root.0,
+            &GlobMatcher::parse("*.txt").unwrap(),
+            FinderOptions::default(),
+            &cancelled,
+            |batch| {
+                assert_eq!(batch.len(), 1);
+                assert_eq!(batch[0].relative_path, "first.txt");
+                cancelled.store(true, Ordering::Relaxed);
+                true
+            },
+        )
+        .unwrap();
+
+        assert!(outcome.cancelled);
+    }
+
+    #[test]
+    fn dense_matches_fill_batches_after_the_first_result_and_flush_the_remainder() {
+        let root = TestDirectory::new();
+        for index in 0..BATCH_SIZE + 2 {
+            fs::write(root.0.join(format!("{index}.txt")), "x").unwrap();
+        }
+
+        let start = Instant::now();
+        let mut sizes = Vec::new();
+        walk_with_clock(
+            &root.0,
+            &GlobMatcher::parse("*.txt").unwrap(),
+            FinderOptions::default(),
+            &AtomicBool::new(false),
+            |batch| {
+                sizes.push(batch.len());
+                true
+            },
+            || start,
+        )
+        .unwrap();
+
+        assert_eq!(sizes, [1, BATCH_SIZE, 1]);
+    }
+
+    #[test]
+    fn sparse_matches_are_published_while_scanning_unrelated_entries() {
+        let root = TestDirectory::new();
+        fs::write(root.0.join("a.txt"), "x").unwrap();
+        fs::write(root.0.join("b.txt"), "x").unwrap();
+        fs::create_dir_all(root.0.join("nested/deep")).unwrap();
+        for index in 0..8 {
+            fs::write(root.0.join(format!("nested/{index}.bin")), "x").unwrap();
+        }
+        fs::write(root.0.join("nested/deep/last.txt"), "x").unwrap();
+
+        let mut current = Instant::now();
+        let mut batches = Vec::new();
+        walk_with_clock(
+            &root.0,
+            &GlobMatcher::parse("*.txt").unwrap(),
+            FinderOptions::default(),
+            &AtomicBool::new(false),
+            |batch| {
+                batches.push(batch);
+                true
+            },
+            || {
+                current += BATCH_INTERVAL / 4;
+                current
+            },
+        )
+        .unwrap();
+
+        assert_eq!(batches.len(), 3);
+        assert!(batches.iter().all(|batch| batch.len() == 1));
+        assert_eq!(batches[2][0].relative_path, "nested/deep/last.txt");
     }
 
     #[test]

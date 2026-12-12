@@ -107,7 +107,8 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme, tick: usize)
         );
     }
 
-    let activity = SearchActivity::new(tick, state.workspace.icon_mode == IconMode::None);
+    let activity = (state.finder.mode == FinderMode::Searching && state.finder.error.is_none())
+        .then(|| SearchActivity::new(tick, state.workspace.icon_mode == IconMode::None));
     draw_results(
         frame,
         layout.results_inner,
@@ -139,27 +140,20 @@ fn draw_results(
     state: &AppState,
     theme: &Theme,
     background: Style,
-    activity: SearchActivity,
+    activity: Option<SearchActivity>,
 ) {
     if inner.is_empty() {
         return;
     }
 
-    if state.finder.mode == FinderMode::Searching
-        && state.finder.results.is_empty()
-        && state.finder.error.is_none()
-    {
-        let row = Rect::new(inner.x, inner.y + inner.height / 2, inner.width, 1);
-        frame.render_widget(
-            activity.scanner(usize::from(inner.width), theme).centered(),
-            row,
-        );
-        return;
-    }
-
+    // In a one-row pane the first match takes priority over the scanner.
+    let scanner = activity
+        .filter(|_| inner.height > 1 || state.finder.results.is_empty())
+        .map(|activity| activity.scanner(usize::from(inner.width), theme));
+    let result_rows = usize::from(inner.height) - usize::from(scanner.is_some());
     let first = state.finder.viewport.scroll.min(state.finder.results.len());
     let last = first
-        .saturating_add(usize::from(inner.height))
+        .saturating_add(result_rows)
         .min(state.finder.results.len());
     let mut items = state.finder.results[first..last]
         .iter()
@@ -174,7 +168,9 @@ fn draw_results(
             )
         })
         .collect::<Vec<_>>();
-    if items.is_empty() {
+    if let Some(line) = scanner {
+        items.push(ListItem::new(line));
+    } else if items.is_empty() {
         let message = match state.finder.error.as_deref() {
             Some(error) => Line::styled(error, background.fg(theme.error)),
             None => Line::styled("No results", background.fg(theme.inactive_title)),
@@ -248,7 +244,7 @@ fn draw_input(
     inner: Rect,
     state: &AppState,
     theme: &Theme,
-    activity: SearchActivity,
+    activity: Option<SearchActivity>,
 ) {
     if inner.is_empty() {
         return;
@@ -256,7 +252,6 @@ fn draw_input(
 
     let prompt = Line::styled(format!("> {}", state.finder.pattern), theme.text);
     let available = usize::from(inner.width);
-    let searching = state.finder.mode == FinderMode::Searching && state.finder.error.is_none();
     let mut status = finder_status(&state.finder);
     if !state.pending_keys.is_empty() {
         status.push_str("  ");
@@ -265,14 +260,16 @@ fn draw_input(
 
     let label = Span::styled(status, theme.inactive_title);
     let mut right = Line::default();
-    if searching && available >= label.width() + 2 {
+    if let Some(activity) = activity
+        && available >= label.width() + 2
+    {
         right.push_span(activity.spinner(theme));
         right.push_span(" ");
     }
     right.push_span(label);
 
     // Keep the running count visible even when a long pattern fills the input.
-    let prompt_width = if searching {
+    let prompt_width = if activity.is_some() {
         available.saturating_sub(right.width() + 1)
     } else {
         prompt.width().min(available)
