@@ -67,6 +67,8 @@ fn directory_navigation_targets_only_the_active_panel() {
         is_directory: true,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
 
     let right_before = state.workspace.panel(PanelId::Right).clone();
@@ -87,6 +89,8 @@ fn directory_navigation_targets_only_the_active_panel() {
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     assert!(update(&mut state, Action::OpenSelected).is_empty());
     assert!(update(&mut state, Action::OpenSelectedFile)
@@ -110,6 +114,8 @@ fn directory_navigation_targets_only_the_active_panel() {
         is_directory: true,
         is_parent: true,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     let effects = update(&mut state, Action::OpenSelected);
     assert!(matches!(

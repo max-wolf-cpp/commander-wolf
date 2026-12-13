@@ -7,10 +7,11 @@ use crate::directory_edit::DirectoryEditState;
 use crate::icons::IconMode;
 use crate::search::SearchState;
 use crate::theme::Theme;
-use crate::workspace::{LineNumberMode, PanelId, PanelState, PanelStyle};
+use crate::workspace::{LineNumberMode, PanelColumns, PanelId, PanelState, PanelStyle};
 
 use super::chrome::{draw_borderless_title, draw_titled_block};
 
+mod columns;
 mod directory_edit;
 mod rows;
 
@@ -20,6 +21,7 @@ pub struct PanelOverlay<'a> {
     pub visual_anchor: Option<usize>,
     pub icon_mode: IconMode,
     pub color_file_names: bool,
+    pub columns: PanelColumns,
     pub panel_style: PanelStyle,
 }
 
@@ -56,6 +58,12 @@ pub fn draw_panel(
         return;
     }
 
+    let layout = columns::RowLayout::new(
+        inner.width,
+        line_numbers,
+        overlay.icon_mode,
+        overlay.columns,
+    );
     let first = panel.viewport.scroll.min(panel.entries.len());
     let last = first
         .saturating_add(usize::from(inner.height))
@@ -68,7 +76,7 @@ pub fn draw_panel(
                 entry,
                 first + visible_index,
                 panel,
-                line_numbers,
+                layout,
                 active,
                 &overlay,
                 theme,

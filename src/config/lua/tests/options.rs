@@ -52,6 +52,7 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
         wolf.option.set("workspace.scroll_offset", 4)
         wolf.style.icons = "ascii"
         wolf.option.set("workspace.show_hidden", false)
+        wolf.option.set("workspace.show_size", false)
     "#,
     )
     .unwrap();
@@ -59,6 +60,10 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
     assert_eq!(
         runtime.workspace_options(),
         WorkspaceOptions {
+            columns: crate::workspace::PanelColumns {
+                size: false,
+                modified: true
+            },
             line_numbers: LineNumberMode::Absolute,
             color_file_names: false,
             show_hidden: false,
@@ -67,6 +72,38 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
             panel_style: PanelStyle::Framed,
         }
     );
+}
+
+#[test]
+fn panel_columns_default_to_visible_and_require_independent_booleans() {
+    let root = TestDirectory::new();
+    let paths = paths(&root.0);
+    fs::create_dir_all(&paths.config).unwrap();
+    let init = paths.config.join("init.lua");
+    fs::write(&init, "wolf.option.set('workspace.show_modified', false)").unwrap();
+
+    let defaults = ConfigRuntime::load(paths.clone(), true)
+        .unwrap()
+        .workspace_options()
+        .columns;
+    assert!(defaults.size && defaults.modified);
+    let configured = ConfigRuntime::load(paths.clone(), false)
+        .unwrap()
+        .workspace_options()
+        .columns;
+    assert!(configured.size && !configured.modified);
+
+    for name in ["workspace.show_size", "workspace.show_modified"] {
+        fs::write(&init, format!("wolf.option.set('{name}', 'yes')")).unwrap();
+        let runtime = ConfigRuntime::load(paths.clone(), false).unwrap();
+        assert!(
+            runtime
+                .load_warning
+                .as_deref()
+                .is_some_and(|warning| warning.contains(name))
+        );
+        assert_eq!(runtime.workspace_options().columns, defaults);
+    }
 }
 
 #[test]
@@ -177,6 +214,10 @@ fn invalid_workspace_option_rolls_back_to_shipped_defaults() {
     assert_eq!(
         runtime.workspace_options(),
         WorkspaceOptions {
+            columns: crate::workspace::PanelColumns {
+                size: true,
+                modified: true
+            },
             line_numbers: LineNumberMode::Relative,
             color_file_names: false,
             show_hidden: true,

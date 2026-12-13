@@ -47,6 +47,7 @@ fn state() -> AppState {
             rows: 30,
         },
         WorkspaceOptions {
+            columns: Default::default(),
             color_file_names: false,
             show_hidden: true,
             line_numbers: LineNumberMode::Relative,
@@ -65,6 +66,8 @@ fn state() -> AppState {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
+                size: None,
+                modified: None,
             },
             DirectoryEntry {
                 path: PathBuf::from("b.png"),
@@ -72,6 +75,8 @@ fn state() -> AppState {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
+                size: None,
+                modified: None,
             },
         ];
     }

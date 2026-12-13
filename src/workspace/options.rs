@@ -51,7 +51,23 @@ impl PanelStyle {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PanelColumns {
+    pub size: bool,
+    pub modified: bool,
+}
+
+impl Default for PanelColumns {
+    fn default() -> Self {
+        Self {
+            size: true,
+            modified: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WorkspaceOptions {
+    pub columns: PanelColumns,
     pub color_file_names: bool,
     pub show_hidden: bool,
     pub line_numbers: LineNumberMode,
@@ -63,6 +79,7 @@ pub struct WorkspaceOptions {
 impl Default for WorkspaceOptions {
     fn default() -> Self {
         Self {
+            columns: PanelColumns::default(),
             color_file_names: false,
             line_numbers: LineNumberMode::Off,
             show_hidden: true,

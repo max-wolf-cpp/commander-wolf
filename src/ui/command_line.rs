@@ -190,6 +190,8 @@ mod tests {
                     is_directory: false,
                     is_parent: false,
                     is_hidden: false,
+                    size: None,
+                    modified: None,
                 }];
                 let area = Rect::new(2, 1, width, 1);
                 let mut terminal = Terminal::new(TestBackend::new(width + 4, 3)).unwrap();

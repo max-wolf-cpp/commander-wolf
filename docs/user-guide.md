@@ -69,6 +69,10 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 
 The panels always divide the available workspace 50/50 and retain independent directories, selections, marks, and scroll positions. Both start at the supplied path. A `●` marker identifies every manually marked file or directory; the synthetic `..` entry cannot be marked. `v` enters `VISUAL` mode and highlights the contiguous range between its fixed anchor and the moving cursor. Normal Vim motions and counts extend or shrink that range. Esc drops only the visual range and keeps the cursor and manual marks. Copy, move, and delete use the union of the visual range and manual marks, or the current entry when neither exists. Starting a copy or move returns to `NORMAL`; accepted deletion does the same, while cancelling its confirmation returns to `VISUAL`. A batch attempts every independent item, refreshes the panels once, and clears manual marks after completion. Directories sort before files, a synthetic `..` entry is shown away from a filesystem root, and the default relative line numbering reserves four columns. The built-in Mocha theme follows Catppuccin's `LineNr` and `CursorLine` treatment: ordinary numbers use Surface1, the current number uses a Green accent, and the selected row uses the Mocha cursor-line blend. Terminal resize stops playback, clears the old media region, redraws the layout, and prepares the selected preview for the new viewport.
 
+Both file panels show size and last modification time by default. Set `workspace.show_size` or `workspace.show_modified` to `false` independently in `init.lua` to hide a column in both panels. Directories show `<DIR>` without a recursive size calculation. The parent row has no values. A dash marks unavailable data.
+
+Sizes use binary units such as `KiB`. Modification times use `DD.MM.YY HH:MM` in UTC, consistent with preview. As a panel narrows, it drops the time of day, shortens units (for example, `2.1K`) and then hides columns as needed to keep names readable. Widening the panel restores the configured columns. Directory editing shows only the editable names.
+
 The status line shows the active panel's selection count beside the mode, for example `4 selected`. It counts each file or directory once, even when a manual mark overlaps the visual range. It excludes `..` and disappears when you clear the selection. On narrow screens only the number may fit beside the mode.
 
 Open panel directories are watched for external changes even when the terminal is not focused. The watcher uses non-recursive native notifications where available, combines bursts over 100 ms, and reads updated listings off the UI thread. Both panels retain their selection, marks, and scroll position when possible; a panel whose directory was removed moves to the nearest existing parent. Selected-file changes also refresh its preview. A ten-second background reconciliation catches missed directory-entry events, including on filesystems that do not reliably emit notifications. Refresh application waits until directory editing, file operations, and modal views close. `:refresh` remains available for an immediate manual reload; automatic monitoring of nested directories outside the open panels is not performed.
@@ -343,6 +347,8 @@ wolf.option.set("workspace.scroll_offset", 10)
 wolf.style.icons = "nerd_font" -- nerd_font, unicode, none
 wolf.style.color_file_names = false
 wolf.option.set("workspace.show_hidden", true)
+wolf.option.set("workspace.show_size", true)
+wolf.option.set("workspace.show_modified", true)
 wolf.option.set("session.remember_directories", false)
 wolf.option.set("finder.show_hidden", false)
 wolf.option.set("finder.scroll_offset", 10)

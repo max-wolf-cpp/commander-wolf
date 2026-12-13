@@ -102,6 +102,7 @@ fn draw_workspace(
                         .then_some(state.visual_selection.anchor),
                     icon_mode: state.workspace.icon_mode,
                     color_file_names: state.workspace.color_file_names,
+                    columns: state.workspace.columns,
                     panel_style: state.workspace.panel_style,
                 },
                 theme,

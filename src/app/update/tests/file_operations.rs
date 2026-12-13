@@ -105,6 +105,8 @@ fn copy_and_move_conflicts_wait_for_a_choice_and_apply_overwrite_to_the_batch() 
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         })
         .collect();
 
@@ -286,6 +288,8 @@ fn transfer_folder_state(left: &Path, right: &Path) -> AppState {
         is_directory: true,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     }];
     state.workspace.panel_mut(PanelId::Right).directory = right.to_path_buf();
     state
@@ -353,6 +357,8 @@ fn completed_operation_remains_successful_when_refresh_fails_and_preview_resynch
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }],
         selected: 0,
     };

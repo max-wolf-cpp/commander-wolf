@@ -74,17 +74,38 @@ fn title_padding_does_not_own_the_leading_border_segment() {
 #[test]
 fn search_styles_every_occurrence_and_distinguishes_the_current_match() {
     let theme = Theme::emergency_monochrome();
-    let matches = name_spans("foo-foo", Some("foo"), false, &theme, theme.text);
+    let matches = name_spans("foo-foo", false, 20, Some("foo"), false, &theme, theme.text);
     assert_eq!(matches.len(), 3);
     assert_eq!(matches[0].content.as_ref(), "foo");
     assert_eq!(matches[2].content.as_ref(), "foo");
     assert_eq!(matches[0].style.fg, Some(theme.search_match_text));
-    let current = name_spans("foo", Some("foo"), true, &theme, theme.text);
+    let current = name_spans("foo", false, 20, Some("foo"), true, &theme, theme.text);
     assert_eq!(current[0].style.fg, Some(theme.search_current_match_text));
     assert_eq!(
         current[0].style.bg,
         Some(theme.search_current_match_background)
     );
+}
+
+#[test]
+fn a_short_name_column_keeps_the_matched_part_highlighted() {
+    let theme = Theme::emergency_monochrome();
+    let name = "prefix-資料-needed-many-more-letters.rs";
+    for (query, expected) in [
+        ("prefix", "prefix"),
+        ("needed", "needed"),
+        (".rs", ".rs"),
+        ("needed-many-more-letters", "needed-man"),
+    ] {
+        let spans = name_spans(name, false, 12, Some(query), true, &theme, theme.text);
+        let highlighted: String = spans
+            .iter()
+            .filter(|span| span.style.bg == Some(theme.search_current_match_background))
+            .map(|span| span.content.as_ref())
+            .collect();
+        assert!(spans.iter().map(|span| span.width()).sum::<usize>() <= 12);
+        assert_eq!(highlighted, expected, "{query}: {spans:?}");
+    }
 }
 
 #[test]
@@ -96,6 +117,8 @@ fn marked_entries_render_a_stable_marker_column() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }],
         ..PanelState::default()
     };
@@ -116,6 +139,7 @@ fn marked_entries_render_a_stable_marker_column() {
                     visual_anchor: None,
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
+                    columns: Default::default(),
                     panel_style: PanelStyle::Framed,
                 },
                 &Theme::emergency_monochrome(),
@@ -135,6 +159,8 @@ fn nerd_font_file_icon_keeps_its_upstream_color() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }],
         ..PanelState::default()
     };
@@ -155,6 +181,7 @@ fn nerd_font_file_icon_keeps_its_upstream_color() {
                     visual_anchor: None,
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
+                    columns: Default::default(),
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,
@@ -180,6 +207,8 @@ fn selected_text_color_overrides_icons_on_the_selected_row() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }],
         ..PanelState::default()
     };
@@ -202,6 +231,7 @@ fn selected_text_color_overrides_icons_on_the_selected_row() {
                     visual_anchor: None,
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
+                    columns: Default::default(),
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,
@@ -236,6 +266,7 @@ fn selected_text_color_overrides_icons_on_the_selected_row() {
                     visual_anchor: None,
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
+                    columns: Default::default(),
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,
@@ -263,6 +294,8 @@ fn visual_anchor_highlights_the_contiguous_range() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
+                size: None,
+                modified: None,
             })
             .collect(),
         selected: 2,
@@ -294,6 +327,7 @@ fn visual_anchor_highlights_the_contiguous_range() {
                     visual_anchor: Some(0),
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
+                    columns: Default::default(),
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,

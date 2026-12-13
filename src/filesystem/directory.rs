@@ -44,6 +44,8 @@ pub fn load_snapshot(
                 is_directory: true,
                 is_parent: true,
                 is_hidden: false,
+                size: None,
+                modified: None,
             },
         );
     }
@@ -130,6 +132,8 @@ pub(super) fn read_entries(directory: &Path) -> Result<Vec<DirectoryEntry>, Stri
             is_directory: file_type.is_dir(),
             is_parent: false,
             is_hidden: is_hidden(&item.file_name(), &metadata),
+            size: file_type.is_file().then_some(metadata.len()),
+            modified: metadata.modified().ok(),
         });
     }
 
@@ -216,6 +220,40 @@ mod tests {
         let entries = read_entries(&root.0).unwrap();
         assert_eq!(entries.len(), 3);
         assert!(entries.iter().all(|entry| entry.is_hidden));
+    }
+
+    #[test]
+    fn listing_carries_current_file_sizes_and_modification_times() {
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let root = TestDirectory::new();
+        let file = root.0.join("file.txt");
+        let directory = root.0.join("folder");
+        fs::create_dir(&directory).unwrap();
+        fs::write(directory.join("nested"), "nested").unwrap();
+        fs::write(&file, "").unwrap();
+
+        let snapshot = load_snapshot(&root.0, None, 0).unwrap();
+        let [parent, folder, empty] = snapshot.entries.as_slice() else {
+            panic!("expected the parent, directory and file");
+        };
+        assert_eq!((parent.size, parent.modified), (None, None));
+        assert_eq!(folder.size, None);
+        assert!(folder.modified.is_some());
+        assert_eq!(empty.size, Some(0));
+
+        fs::write(&file, "hello").unwrap();
+        let modified = UNIX_EPOCH + Duration::from_secs(1_709_219_220);
+        fs::File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        let snapshot = load_snapshot(&root.0, Some(&file), 0).unwrap();
+        let updated = &snapshot.entries[snapshot.selected];
+        assert_eq!(updated.size, Some(5));
+        assert_eq!(updated.modified, Some(modified));
     }
 
     #[test]

@@ -9,6 +9,8 @@ fn enter_uses_external_opening_for_non_images_and_configured_image_associations(
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     assert!(matches!(
         update(&mut state, Action::OpenSelectedFile).as_slice(),
@@ -32,6 +34,8 @@ fn enter_uses_external_opening_for_non_images_and_configured_image_associations(
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     assert!(matches!(
         update(&mut state, Action::OpenSelectedFile).as_slice(),
@@ -52,6 +56,8 @@ fn enter_uses_external_opening_for_non_images_and_configured_image_associations(
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     assert!(matches!(
         update(&mut state, Action::OpenSelectedFile).as_slice(),
@@ -84,6 +90,8 @@ fn enter_uses_external_opening_for_non_images_and_configured_image_associations(
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     assert!(matches!(
         update(&mut state, Action::OpenSelectedFile).as_slice(),
@@ -115,6 +123,8 @@ fn reveal_selected_targets_files_and_directories_without_navigating() {
         is_directory: true,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     assert_eq!(
         update(&mut state, Action::RevealSelectedInFileManager),

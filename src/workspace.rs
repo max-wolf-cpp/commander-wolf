@@ -6,7 +6,7 @@ mod viewport;
 use crate::icons::IconMode;
 
 pub use navigation::{SelectionMotion, apply_selection_motion};
-pub use options::{LineNumberMode, PanelStyle, WorkspaceOptions};
+pub use options::{LineNumberMode, PanelColumns, PanelStyle, WorkspaceOptions};
 pub use panel::{DirectoryEntry, DirectorySnapshot, PanelState};
 pub use viewport::ViewportState;
 
@@ -34,6 +34,7 @@ impl PanelId {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WorkspaceState {
+    pub columns: PanelColumns,
     pub color_file_names: bool,
     pub show_hidden: bool,
     pub panels: [PanelState; 2],
@@ -48,6 +49,7 @@ pub struct WorkspaceState {
 impl WorkspaceState {
     pub fn new(options: WorkspaceOptions) -> Self {
         Self {
+            columns: options.columns,
             color_file_names: options.color_file_names,
             show_hidden: options.show_hidden,
             panels: std::array::from_fn(|_| PanelState {
@@ -97,6 +99,7 @@ mod tests {
     #[test]
     fn panels_keep_independent_selection_and_viewports() {
         let mut workspace = WorkspaceState::new(WorkspaceOptions {
+            columns: PanelColumns::default(),
             color_file_names: false,
             show_hidden: true,
             line_numbers: LineNumberMode::Relative,

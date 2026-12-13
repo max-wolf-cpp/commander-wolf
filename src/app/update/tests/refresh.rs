@@ -13,6 +13,8 @@ fn refresh_updates_panels_independently_and_preserves_failed_state() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }],
         selected: 0,
     };
@@ -58,6 +60,8 @@ fn watched_refresh_keeps_each_panels_selection_and_marks() {
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     });
     let scroll_offset = state.workspace.scroll_offset;
     for (panel, selected) in [(PanelId::Left, 1), (PanelId::Right, 0)] {
@@ -83,6 +87,8 @@ fn watched_refresh_keeps_each_panels_selection_and_marks() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         },
     );
     let results = requests.map(|request| PanelRefreshResult {

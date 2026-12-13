@@ -8,6 +8,7 @@ pub mod directory_tree;
 pub mod display_style;
 pub mod file_opening;
 pub mod file_operations;
+mod file_time;
 pub mod filesystem;
 pub mod finder;
 pub mod help;

@@ -155,6 +155,8 @@ fn directory_selection_loads_a_generation_scoped_content_preview() {
         is_directory: true,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
 
     let effects = update(&mut state, Action::TogglePreview);
@@ -194,6 +196,8 @@ fn supported_archive_falls_back_from_media_to_an_index_preview() {
         is_directory: false,
         is_parent: false,
         is_hidden: false,
+        size: None,
+        modified: None,
     };
     update(&mut state, Action::TogglePreview);
     let generation = state.preview.generation;

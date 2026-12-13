@@ -31,6 +31,8 @@ fn diff_maps_renames_deletes_files_and_slash_directories() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
+                size: None,
+                modified: None,
             },
             DirectoryEntry {
                 path: "root/dir".into(),
@@ -38,6 +40,8 @@ fn diff_maps_renames_deletes_files_and_slash_directories() {
                 is_directory: true,
                 is_parent: false,
                 is_hidden: false,
+                size: None,
+                modified: None,
             },
         ],
         0,
@@ -112,6 +116,8 @@ fn snapshot_comparison_ignores_empty_new_lines_and_directory_markers() {
             is_directory: true,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }],
         0,
     );

@@ -1,5 +1,117 @@
 use super::*;
 
+fn panel_rows(width: u16, size: bool, modified: bool) -> Vec<String> {
+    use crate::workspace::{LineNumberMode, PanelColumns};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let mut state = AppState::new(
+        ".".into(),
+        "test".into(),
+        TerminalSize {
+            columns: width,
+            rows: 20,
+        },
+        WorkspaceOptions {
+            columns: PanelColumns { size, modified },
+            line_numbers: LineNumberMode::Relative,
+            ..WorkspaceOptions::default()
+        },
+    );
+    let timestamp = UNIX_EPOCH + Duration::from_secs(1_709_219_220);
+    for panel in &mut state.workspace.panels {
+        panel.entries = [
+            ("..", None),
+            ("src", None),
+            ("cafe\u{301}-資料-very-long-filename.rs", Some(1280)),
+            ("zero", Some(0)),
+            ("large", Some(u64::MAX)),
+            ("unknown", None),
+        ]
+        .into_iter()
+        .map(|(name, bytes)| DirectoryEntry {
+            name: name.into(),
+            path: name.into(),
+            is_directory: matches!(name, ".." | "src"),
+            is_parent: name == "..",
+            is_hidden: false,
+            size: bytes,
+            modified: (!matches!(name, ".." | "unknown")).then_some(timestamp),
+        })
+        .collect();
+        panel.selected = 2;
+    }
+
+    let mut terminal = Terminal::new(TestBackend::new(width, 20)).unwrap();
+    terminal
+        .draw(|frame| draw(frame, &state, &Theme::emergency_monochrome()))
+        .unwrap();
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .chunks(usize::from(width))
+        .skip(1)
+        .take(6)
+        .map(|row| row.iter().map(|cell| cell.symbol()).collect())
+        .collect()
+}
+
+#[test]
+fn file_columns_align_in_both_panels_and_preserve_unicode_extensions() {
+    use unicode_segmentation::UnicodeSegmentation;
+
+    let rows = panel_rows(120, true, true);
+    assert!(rows[0].contains("..") && !rows[0].contains("<DIR>"));
+    assert!(!rows[0].contains("29.02.24"));
+    assert!(
+        rows[2].contains("cafe\u{301}-資") && rows[2].contains("料") && rows[2].contains("….rs"),
+        "{rows:?}"
+    );
+    for (row, value) in rows[1..5]
+        .iter()
+        .zip(["<DIR>", "1.25 KiB", "0 B", "16.00 EiB"])
+    {
+        let pair = format!("{value}  29.02.24 15:07");
+        assert_eq!(row.matches(&pair).count(), 2, "{row}");
+        assert_eq!(
+            row.graphemes(true)
+                .enumerate()
+                .filter_map(|(i, c)| (c == ":").then_some(i))
+                .collect::<Vec<_>>(),
+            [55, 115],
+            "{row}"
+        );
+    }
+    assert_eq!(
+        rows[5].split_whitespace().filter(|s| *s == "-").count(),
+        4,
+        "{rows:?}"
+    );
+}
+
+#[test]
+fn file_columns_shrink_independently_and_leave_room_for_names() {
+    for (size, modified) in [(true, false), (false, true), (false, false)] {
+        let rows = panel_rows(120, size, modified);
+        assert_eq!(rows[2].contains("1.25 KiB"), size);
+        assert_eq!(rows[1].contains("<DIR>"), size);
+        assert_eq!(rows[2].contains("29.02.24 15:07"), modified);
+        if !size && !modified {
+            assert!(rows[2].contains("very-long-filename.rs"));
+        }
+    }
+
+    let narrow = panel_rows(80, true, true);
+    assert!(
+        narrow[2].contains("….rs") && narrow[2].contains("1.2K  29.02.24"),
+        "{narrow:?}"
+    );
+    assert!(!narrow[2].contains("15:07"));
+    let tiny = panel_rows(48, true, true);
+    assert!(tiny[2].contains("….rs") && tiny[3].contains("zero"));
+    assert!(!tiny[1].contains("<DIR>") && !tiny[1].contains("29.02.24"));
+}
+
 #[test]
 fn file_presentation_is_consistent_across_lists_and_icon_modes() {
     use crate::directory_tree::TreeEntry;
@@ -26,6 +138,8 @@ fn file_presentation_is_consistent_across_lists_and_icon_modes() {
         path: name.into(),
         is_directory,
         is_hidden,
+        size: None,
+        modified: None,
         is_parent: false,
     });
     for mode in [IconMode::NerdFont, IconMode::Unicode, IconMode::None] {
@@ -212,6 +326,8 @@ fn active_and_inactive_panels_use_distinct_styles_and_only_active_selection() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         }];
     }
     state.workspace.icon_mode = IconMode::Unicode;

@@ -1,19 +1,22 @@
 use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::ListItem;
+use unicode_width::UnicodeWidthStr;
 
 use crate::icons::{EntryIconKind, IconMode, resolve_for_theme};
 use crate::search::match_ranges;
 use crate::theme::Theme;
+use crate::ui::chrome::{fit_name, visible_prefix, visible_tail};
 use crate::workspace::{DirectoryEntry, LineNumberMode, PanelState};
 
 use super::PanelOverlay;
+use super::columns::RowLayout;
 
 pub(super) fn entry_item<'a>(
     entry: &'a DirectoryEntry,
     index: usize,
     panel: &PanelState,
-    line_numbers: LineNumberMode,
+    layout: RowLayout,
     active: bool,
     overlay: &PanelOverlay<'_>,
     theme: &Theme,
@@ -23,7 +26,7 @@ pub(super) fn entry_item<'a>(
     let marked = panel.is_marked(&entry.path);
 
     let mut spans = vec![
-        line_number_span(line_numbers, index, panel.selected, theme),
+        line_number_span(layout.line_numbers, index, panel.selected, theme),
         Span::styled(
             if marked {
                 if overlay.icon_mode == IconMode::None {
@@ -47,8 +50,15 @@ pub(super) fn entry_item<'a>(
         ),
         Span::raw(icon.spacer()),
     ];
-    spans.extend(name_spans(
-        entry.name.as_str(),
+    let suffix = overlay.icon_mode.directory_suffix(&entry.name, icon_kind);
+    let prefix_width = spans.iter().map(Span::width).sum::<usize>();
+    let name_width = layout
+        .name_end
+        .saturating_sub(prefix_width + suffix.width());
+    let name = name_spans(
+        &entry.name,
+        entry.is_directory,
+        name_width,
         overlay.search.1.highlighted_query(overlay.search.0),
         overlay.search.1.current_match == Some(index)
             && overlay.search.1.highlight_panel == Some(overlay.search.0),
@@ -58,15 +68,19 @@ pub(super) fn entry_item<'a>(
         } else {
             icon.file_label_color(&entry.name, icon_kind, theme, overlay.color_file_names)
         },
-    ));
+    );
+    let padding = name_width.saturating_sub(name.iter().map(Span::width).sum());
+    spans.extend(name);
     spans.push(Span::styled(
-        overlay.icon_mode.directory_suffix(&entry.name, icon_kind),
+        suffix,
         Style::default().fg(if entry.is_hidden {
             theme.hidden
         } else {
             theme.directory
         }),
     ));
+
+    layout.append(&mut spans, entry, padding, theme.inactive_title);
 
     let selected = active && index == panel.selected;
     let inactive_selected = !active && index == panel.selected && theme.inactive_selected.is_some();
@@ -156,20 +170,18 @@ fn entry_icon_kind(entry: &DirectoryEntry) -> EntryIconKind {
 
 pub(super) fn name_spans<'a>(
     name: &'a str,
+    directory: bool,
+    width: usize,
     query: Option<&str>,
     current: bool,
     theme: &Theme,
     base_color: Color,
 ) -> Vec<Span<'a>> {
     let base_style = Style::default().fg(base_color);
-    let Some(query) = query.filter(|query| !query.is_empty()) else {
-        return vec![Span::styled(name, base_style)];
+    let ranges = match_ranges(name, query.unwrap_or_default());
+    let Some(&(first, last)) = ranges.first().filter(|_| width >= 3) else {
+        return vec![Span::styled(fit_name(name, width, directory), base_style)];
     };
-
-    let ranges = match_ranges(name, query);
-    if ranges.is_empty() {
-        return vec![Span::styled(name, base_style)];
-    }
 
     let match_style = if current {
         Style::default()
@@ -180,20 +192,59 @@ pub(super) fn name_spans<'a>(
             .fg(theme.search_match_text)
             .bg(theme.search_match_background)
     };
+
+    // Keep a match in view even when normal filename shortening would hide it.
+    let (left, right) = match_window(name, first, last, width);
     let mut spans = Vec::new();
-    let mut cursor = 0;
+    if left != 0 {
+        spans.push(Span::styled("…", base_style));
+    }
+
+    let mut cursor = left;
     for (start, end) in ranges {
+        if start >= right {
+            break;
+        }
+
+        let end = end.min(right);
         if cursor < start {
             spans.push(Span::styled(&name[cursor..start], base_style));
         }
         spans.push(Span::styled(&name[start..end], match_style));
         cursor = end;
     }
-    if cursor < name.len() {
-        spans.push(Span::styled(&name[cursor..], base_style));
+
+    if cursor < right {
+        spans.push(Span::styled(&name[cursor..right], base_style));
+    }
+    if right != name.len() {
+        spans.push(Span::styled("…", base_style));
     }
 
     spans
+}
+
+fn match_window(name: &str, first: usize, last: usize, width: usize) -> (usize, usize) {
+    if name.width() <= width {
+        return (0, name.len());
+    }
+
+    let room = width.saturating_sub(1);
+    let prefix = visible_prefix(name, room);
+    if last <= prefix.len() || first == 0 {
+        return (0, prefix.len());
+    }
+
+    let tail = visible_tail(name, room);
+    if first >= name.len() - tail.len() {
+        return (name.len() - tail.len(), name.len());
+    }
+
+    let middle = room.saturating_sub(1);
+    let context = middle.saturating_sub(name[first..last].width()) / 2;
+    let start = first - visible_tail(&name[..first], context).len();
+    let end = start + visible_prefix(&name[start..], middle).len();
+    (start, end)
 }
 
 pub(super) fn line_number(mode: LineNumberMode, index: usize, selected: usize) -> String {

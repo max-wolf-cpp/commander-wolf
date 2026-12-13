@@ -1,7 +1,8 @@
 use std::fs;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::SystemTime;
 
+use crate::file_time::{TimeFormat, format_utc};
 use crate::preview::FileMetadata;
 
 #[cfg(windows)]
@@ -98,39 +99,8 @@ fn grouped_integer(value: u64) -> String {
 }
 
 fn format_optional_time(time: Option<SystemTime>) -> String {
-    time.and_then(format_time)
+    time.and_then(|time| format_utc(time, TimeFormat::Full))
         .unwrap_or_else(|| "Unavailable".to_owned())
-}
-
-fn format_time(time: SystemTime) -> Option<String> {
-    let seconds = time.duration_since(UNIX_EPOCH).ok()?.as_secs();
-    let days = i64::try_from(seconds / 86_400).ok()?;
-    let (year, month, day) = civil_from_days(days);
-
-    let seconds_of_day = seconds % 86_400;
-    let hour = seconds_of_day / 3600;
-    let minute = seconds_of_day % 3600 / 60;
-    let second = seconds_of_day % 60;
-
-    Some(format!(
-        "{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02} UTC"
-    ))
-}
-
-fn civil_from_days(days_since_epoch: i64) -> (i64, i64, i64) {
-    let days = days_since_epoch + 719_468;
-    let era = if days >= 0 { days } else { days - 146_096 } / 146_097;
-    let day_of_era = days - era * 146_097;
-    let year_of_era =
-        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let month_prime = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * month_prime + 2) / 5 + 1;
-    let month = month_prime + if month_prime < 10 { 3 } else { -9 };
-    let mut year = year_of_era + era * 400;
-    year += i64::from(month <= 2);
-
-    (year, month, day)
 }
 
 #[cfg(unix)]

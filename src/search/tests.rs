@@ -11,6 +11,8 @@ fn entries() -> Vec<DirectoryEntry> {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
+            size: None,
+            modified: None,
         })
         .collect()
 }

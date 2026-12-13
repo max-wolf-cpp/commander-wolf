@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use super::PanelState;
 
@@ -9,6 +10,8 @@ pub struct DirectoryEntry {
     pub is_directory: bool,
     pub is_parent: bool,
     pub is_hidden: bool,
+    pub size: Option<u64>,
+    pub modified: Option<SystemTime>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
