@@ -169,6 +169,7 @@ fn update_action(state: &mut AppState, action: Action) -> Vec<Effect> {
         | Action::SetIconMode(..)
         | Action::SetNameColors(..)
         | Action::SetPanelInfo(..)
+        | Action::SetStatusInfo(..)
         | Action::SetDynamicFileColorPolicy(..)
         | Action::UseTheme(..)
         | Action::UsePalette(..)

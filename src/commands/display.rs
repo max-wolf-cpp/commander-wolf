@@ -44,6 +44,10 @@ pub(super) fn display_action(
             invocation,
             "panel_info.set usage: :panel-info <on|off>",
         )?),
+        StatusInfoSet => Action::SetStatusInfo(on_off(
+            invocation,
+            "status_info.set usage: :status-info <on|off>",
+        )?),
         FileColorPolicySet => Action::SetDynamicFileColorPolicy(DynamicFileColorPolicy::parse(
             single_argument(invocation, ":file-color-policy <nearest|original>")?,
         )?),
@@ -65,7 +69,12 @@ pub(super) fn fixed_argument_values(
             "rounded", "plain", "double", "thick", "simple", "dashed", "off",
         ],
         (BuiltinCommand::IconsSet, []) => &["nerd_font", "unicode", "none"],
-        (BuiltinCommand::NameColorsSet | BuiltinCommand::PanelInfoSet, []) => &["on", "off"],
+        (
+            BuiltinCommand::NameColorsSet
+            | BuiltinCommand::PanelInfoSet
+            | BuiltinCommand::StatusInfoSet,
+            [],
+        ) => &["on", "off"],
         (BuiltinCommand::FileColorPolicySet, []) => &["nearest", "original"],
         _ => &[],
     }

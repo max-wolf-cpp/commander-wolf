@@ -78,6 +78,15 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             }));
             Vec::new()
         }
+        Action::SetStatusInfo(enabled) => {
+            state.status_line_options.show_file_info = enabled;
+            state.notification = Some(Notification::info(if enabled {
+                "Status file info enabled"
+            } else {
+                "Status file info disabled"
+            }));
+            Vec::new()
+        }
         Action::SetDynamicFileColorPolicy(policy) => {
             vec![Effect::SetDynamicFileColorPolicy(policy)]
         }

@@ -532,6 +532,11 @@ const DISPLAY: &[BuiltinDefinition] = &[
         "Show or hide file details in both panels for this session",
     ),
     (
+        "status_info.set",
+        BuiltinCommand::StatusInfoSet,
+        "Show or hide active file details in the status line for this session",
+    ),
+    (
         "file_color_policy.set",
         BuiltinCommand::FileColorPolicySet,
         "Compare nearest and original devicons colors in the generated theme",

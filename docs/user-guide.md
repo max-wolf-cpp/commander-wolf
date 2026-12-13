@@ -65,6 +65,7 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `:icons <nerd_font\|unicode\|none>` | Change icon display for this session |
 | `:name-colors <on\|off>` | Toggle icon-colored file names for this session |
 | `:panel-info <on\|off>` | Show or hide details below both file lists for this session |
+| `:status-info <on\|off>` | Show or hide file details in the status line for this session |
 | `:file-color-policy <nearest\|original>` | Compare matched and original devicons colors in the generated theme |
 | `:q`, `q` | Exit |
 
@@ -78,7 +79,13 @@ Each file panel shows details for the entry under its own cursor, even when the 
 
 The details show the exact size in bytes, modification and creation times in UTC, and four attribute positions. On Windows, `R` means read-only, `H` hidden, `S` system, and `A` archive. Other platforms use file permissions for `R` and a leading dot for `H`. A dash marks an unset flag or unavailable value. Narrow panels shorten sizes and dates or stack the timestamps. When space is too limited, the file list takes priority. Directory editing and preview use the full panel.
 
-The status line shows the active panel's selection count beside the mode, for example `4 selected`. It counts each file or directory once, even when a manual mark overlaps the visual range. It excludes `..` and disappears when you clear the selection. On narrow screens only the number may fit beside the mode.
+The mode, terminal protocol, cell size, and hidden-file indicator stay together at one end of the status line. The active panel's selection count appears between the terminal and file details. In the default layout it sits just before the size, for example `4 selected · 5.2 KiB`. With file details disabled, the count stays opposite the mode. Narrow windows can show just the number.
+
+The count includes each file or directory once, even when a manual mark overlaps the visual range. It excludes `..` and disappears when you clear the selection.
+
+File details follow the active panel's cursor, for example `5.2 KiB · 12.12.26 18:42 · R--A`. Sizes use at most three significant digits and binary units. The timestamp is the last modification time in UTC. As space shrinks, the status line hides attributes first, then size, then the time of day, keeping the date as long as it fits.
+
+Narrow windows omit the cell size first, then the protocol, then the hidden-file indicator as needed. Use `:status-info off` to hide only the file details or `:status-info on` to show them again. Set `wolf.option.set("status.show_file_info", false)` in `init.lua` to hide them by default. This setting is independent of `workspace.show_panel_info` and the file list columns.
 
 Open panel directories are watched for external changes even when the terminal is not focused. The watcher uses non-recursive native notifications where available, combines bursts over 100 ms, and reads updated listings off the UI thread. Both panels retain their selection, marks, and scroll position when possible; a panel whose directory was removed moves to the nearest existing parent. Selected-file changes also refresh its preview. A ten-second background reconciliation catches missed directory-entry events, including on filesystems that do not reliably emit notifications. Refresh application waits until directory editing, file operations, and modal views close. `:refresh` remains available for an immediate manual reload; automatic monitoring of nested directories outside the open panels is not performed.
 
@@ -204,7 +211,7 @@ This initial implementation creates new ZIPs and does not update existing archiv
 
 ## Search and file finder
 
-`:hidden` toggles hidden entries in both panels, the directory tree, and directory previews. Hidden entries include dot-prefixed names and the Windows Hidden or System attributes. Their icons and names use the selected UI palette's `hidden` color. The status line shows `Hidden: on` or `Hidden: off` in every footer style. All entries remain visible by default; set `workspace.show_hidden` to `false` to start with hidden entries concealed. Toggling preserves the selected path when it remains visible and clears marks on entries that become hidden. The finder retains its separate `finder.show_hidden` search setting.
+`:hidden` toggles hidden entries in both panels, the directory tree, and directory previews. Hidden entries include dot-prefixed names and the Windows Hidden or System attributes. Their icons and names use the selected UI palette's `hidden` color. The status line shows `Hidden: on` or `Hidden: off` in every footer style when space permits. All entries remain visible by default; set `workspace.show_hidden` to `false` to start with hidden entries concealed. Toggling preserves the selected path when it remains visible and clears marks on entries that become hidden. The finder retains its separate `finder.show_hidden` search setting.
 
 `/` searches only the current panel's in-memory directory entries. Matching is case-sensitive substring search, updates while Unicode text is entered, highlights every occurrence, and wraps around the list. Esc before Enter cancels the draft and restores its original selection. Enter confirms the query and keeps `SEARCH` mode visible; `n`, `N`, `5n`, and `3N` then repeat it without recursively accessing the filesystem. Esc after confirmation returns to `NORMAL`, removes the search highlights, disables `n` / `N`, and leaves the current selection in place.
 
@@ -300,9 +307,9 @@ This is a captured-output runner, not a terminal emulator: stdin is closed, so i
 
 In command mode, `Tab` opens a floating list of public command names with descriptions and inserts the first match. At an empty `:` it lists all commands; otherwise it matches the typed name prefix. `Tab` and `Shift+Tab` cycle forward/backward with wraparound. The list uses the current float background, border style, title and selection colors, stays above the command line, and occupies at most half the terminal height. Long lists scroll with a scrollbar; narrow terminals clip descriptions. Native preview images are temporarily hidden while the list is open and restored on dismissal.
 
-Enter submits the selected command. Typing, Backspace, or history navigation closes the list and continues editing. Esc first closes it and restores the original input; another Esc exits command mode. No match leaves the input unchanged. Fixed arguments for `:layout`, `:border`, `:separator`, `:icons`, and `:name-colors` complete by prefix. `:colorscheme`, `:syntax`, `:style`, and `:theme` complete from the live component registries, including user definitions. Paths and free-form arguments do not complete. The default bindings `command.complete_next` and `command.complete_previous` can be replaced or removed using `wolf.keymap`.
+Enter submits the selected command. Typing, Backspace, or history navigation closes the list and continues editing. Esc first closes it and restores the original input; another Esc exits command mode. No match leaves the input unchanged. Fixed arguments for `:layout`, `:border`, `:separator`, `:icons`, `:name-colors`, `:panel-info`, and `:status-info` complete by prefix. `:colorscheme`, `:syntax`, `:style`, and `:theme` complete from the live component registries, including user definitions. Paths and free-form arguments do not complete. The default bindings `command.complete_next` and `command.complete_previous` can be replaced or removed using `wolf.keymap`.
 
-The `:panel-info` arguments `on` and `off` and the `:file-color-policy` arguments `nearest` and `original` also complete by prefix.
+The `:file-color-policy` arguments `nearest` and `original` also complete by prefix.
 
 ### Command history
 
@@ -366,6 +373,7 @@ wolf.option.set("preview.documents.max_render_pixels", 8000000) -- 65536..640000
 wolf.option.set("viewer.max_percent", 80) -- 20..100
 wolf.option.set("viewer.use_internal", true)
 wolf.option.set("status.mode_position", "left") -- left, right
+wolf.option.set("status.show_file_info", true)
 wolf.option.set("ui.dialogs", "float") -- float, command_line
 wolf.theme.use("catppuccin_mocha")
 

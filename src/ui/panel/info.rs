@@ -7,9 +7,8 @@ use crate::file_time::{TimeFormat, format_utc};
 use crate::filesystem::metadata::grouped_integer;
 use crate::theme::Theme;
 use crate::ui::chrome::draw_separator;
-use crate::workspace::{DirectoryEntry, FileAttributes};
-
-use super::columns::format_size;
+use crate::ui::file_info::{SizeFormat, attribute_spans, format_size};
+use crate::workspace::DirectoryEntry;
 
 const FULL_DATES: u16 = 27; // "Modified  DD.MM.YY HH:MM:SS"
 const SHORT_DATES: u16 = 18; // "Mod DD.MM.YY HH:MM"
@@ -119,28 +118,11 @@ fn size_text(entry: Option<&DirectoryEntry>, width: u16) -> String {
     if exact.len() <= usize::from(width) {
         exact
     } else {
-        format_size(bytes, width < 11)
-    }
-}
-
-fn attribute_spans(flags: FileAttributes, theme: &Theme) -> Vec<Span<'static>> {
-    let enabled = Style::default()
-        .fg(theme.dialog_warning)
-        .add_modifier(Modifier::BOLD);
-    let empty = Style::default().fg(theme.inactive_title);
-    [
-        (flags.read_only, "R"),
-        (flags.hidden, "H"),
-        (flags.system, "S"),
-        (flags.archive, "A"),
-    ]
-    .into_iter()
-    .map(|(set, letter)| {
-        if set {
-            Span::styled(letter, enabled)
+        let format = if width < 11 {
+            SizeFormat::Short
         } else {
-            Span::styled("-", empty)
-        }
-    })
-    .collect()
+            SizeFormat::Column
+        };
+        format_size(bytes, format)
+    }
 }

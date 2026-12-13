@@ -3,6 +3,7 @@ use ratatui::text::Span;
 
 use crate::file_time::{TimeFormat, format_utc};
 use crate::icons::IconMode;
+use crate::ui::file_info::{SizeFormat, format_size};
 use crate::workspace::{DirectoryEntry, LineNumberMode, PanelColumns};
 
 const SIZE: usize = 11;
@@ -83,9 +84,14 @@ impl RowLayout {
             let size = if entry.is_directory {
                 "<DIR>".to_owned()
             } else {
+                let format = if self.size == SHORT_SIZE {
+                    SizeFormat::Short
+                } else {
+                    SizeFormat::Column
+                };
                 entry
                     .size
-                    .map(|bytes| format_size(bytes, self.size == SHORT_SIZE))
+                    .map(|bytes| format_size(bytes, format))
                     .unwrap_or_else(|| "-".to_owned())
             };
             spans.push(Span::styled(
@@ -109,35 +115,5 @@ impl RowLayout {
                 color,
             ));
         }
-    }
-}
-
-pub(super) fn format_size(bytes: u64, short: bool) -> String {
-    if bytes < 1024 {
-        return if short {
-            format!("{bytes}B")
-        } else {
-            format!("{bytes} B")
-        };
-    }
-
-    let mut value = bytes as f64 / 1024.0;
-    let mut unit = 'K';
-    for next in ['M', 'G', 'T', 'P', 'E'] {
-        if value < 1024.0 {
-            break;
-        }
-        value /= 1024.0;
-        unit = next;
-    }
-
-    if short {
-        if value < 99.95 {
-            format!("{value:.1}{unit}")
-        } else {
-            format!("{value:.0}{unit}")
-        }
-    } else {
-        format!("{value:.2} {unit}iB")
     }
 }

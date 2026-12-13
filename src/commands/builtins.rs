@@ -110,6 +110,7 @@ pub enum BuiltinCommand {
     IconsSet,
     NameColorsSet,
     PanelInfoSet,
+    StatusInfoSet,
     FileColorPolicySet,
     ThemeUse,
 

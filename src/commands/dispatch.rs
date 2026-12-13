@@ -131,9 +131,8 @@ pub(super) fn builtin_action(
         HelpOpen => Action::OpenHelp,
 
         LayoutSet | BorderSet | SeparatorSet | PaletteUse | SyntaxUse | DisplayStyleUse
-        | IconsSet | NameColorsSet | PanelInfoSet | FileColorPolicySet | ThemeUse => {
-            display::display_action(command, invocation)?
-        }
+        | IconsSet | NameColorsSet | PanelInfoSet | StatusInfoSet | FileColorPolicySet
+        | ThemeUse => display::display_action(command, invocation)?,
 
         ShellExecute => Action::RunShellCommand(required_argument(invocation, ":!<command>")?),
 
@@ -206,6 +205,7 @@ fn validate_argument_policy(
                 | BuiltinCommand::IconsSet
                 | BuiltinCommand::NameColorsSet
                 | BuiltinCommand::PanelInfoSet
+                | BuiltinCommand::StatusInfoSet
                 | BuiltinCommand::FileColorPolicySet
                 | BuiltinCommand::ThemeUse
         )

@@ -19,10 +19,21 @@ impl ModePosition {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StatusLineOptions {
     pub mode_position: ModePosition,
     pub style: UiStyle,
+    pub show_file_info: bool,
+}
+
+impl Default for StatusLineOptions {
+    fn default() -> Self {
+        Self {
+            mode_position: ModePosition::default(),
+            style: UiStyle::default(),
+            show_file_info: true,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]

@@ -114,6 +114,31 @@ fn panel_columns_and_info_default_to_visible_and_require_independent_booleans() 
 }
 
 #[test]
+fn status_file_info_defaults_to_on_and_is_independent_of_panel_info() {
+    let root = TestDirectory::new();
+    let paths = paths(&root.0);
+    fs::create_dir_all(&paths.config).unwrap();
+    let init = paths.config.join("init.lua");
+    fs::write(&init, "wolf.option.set('status.show_file_info', false)").unwrap();
+
+    let configured = ConfigRuntime::load(paths.clone(), false).unwrap();
+    assert!(!configured.status_line_options().show_file_info);
+    assert!(configured.workspace_options().show_panel_info);
+    let clean = ConfigRuntime::load(paths.clone(), true).unwrap();
+    assert!(clean.status_line_options().show_file_info);
+
+    fs::write(&init, "wolf.option.set('status.show_file_info', 'yes')").unwrap();
+    let fallback = ConfigRuntime::load(paths, false).unwrap();
+    assert!(fallback.status_line_options().show_file_info);
+    assert!(
+        fallback
+            .load_warning
+            .unwrap()
+            .contains("status.show_file_info must be a boolean")
+    );
+}
+
+#[test]
 fn status_mode_position_is_typed_and_invalid_values_roll_back() {
     let root = TestDirectory::new();
     let user_paths = paths(&root.0);
@@ -129,6 +154,7 @@ fn status_mode_position_is_typed_and_invalid_values_roll_back() {
         StatusLineOptions {
             mode_position: ModePosition::Right,
             style: UiStyle::Framed,
+            show_file_info: true,
         }
     );
     assert_eq!(

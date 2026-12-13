@@ -48,6 +48,7 @@ fn fixed_argument_completion_uses_live_builtin_aliases_and_only_valid_positions(
         ("icons", "icons.set"),
         ("name-colors", "name_colors.set"),
         ("panel-info", "panel_info.set"),
+        ("status-info", "status_info.set"),
         ("file-color-policy", "file_color_policy.set"),
     ] {
         registry.alias(alias, id).unwrap();
@@ -74,6 +75,7 @@ fn fixed_argument_completion_uses_live_builtin_aliases_and_only_valid_positions(
     assert_eq!(names(":icons n", &registry), ["nerd_font", "none"]);
     assert_eq!(names(":name-colors o", &registry), ["off", "on"]);
     assert_eq!(names(":panel-info o", &registry), ["off", "on"]);
+    assert_eq!(names(":status-info o", &registry), ["off", "on"]);
     assert_eq!(
         names(":file-color-policy ", &registry),
         ["nearest", "original"]

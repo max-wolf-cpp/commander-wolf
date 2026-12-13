@@ -21,6 +21,7 @@ mod command_line;
 mod completion;
 mod dialog;
 mod directory_tree;
+mod file_info;
 mod finder;
 mod floating;
 mod footer;

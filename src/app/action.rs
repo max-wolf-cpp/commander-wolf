@@ -214,6 +214,7 @@ pub enum Action {
     SetIconMode(IconMode),
     SetNameColors(bool),
     SetPanelInfo(bool),
+    SetStatusInfo(bool),
     SetDynamicFileColorPolicy(crate::theme::DynamicFileColorPolicy),
     UseTheme(String),
     UsePalette(String),

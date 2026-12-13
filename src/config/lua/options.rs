@@ -148,6 +148,7 @@ fn set_option(draft: &mut ConfigDraft, name: &str, value: Value) -> mlua::Result
             draft.dialogs.display = DialogDisplay::parse(value.to_str()?.as_ref())
                 .map_err(|error| mlua::Error::runtime(format!("ui.dialogs: {error}")))?;
         }
+        "status.show_file_info" => draft.status_line.show_file_info = boolean_option(name, value)?,
         "status.mode_position" => {
             let Value::String(value) = value else {
                 return Err(mlua::Error::runtime(
