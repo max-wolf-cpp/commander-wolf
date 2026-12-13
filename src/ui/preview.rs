@@ -57,14 +57,12 @@ pub(super) fn draw_with_chrome(
     draw_chrome(frame, layout, theme, &chrome, background);
     content::draw(frame, layout.media, state, theme, background);
 
-    let separator = layout.separator.inner(Margin::new(1, 0));
-    if !separator.is_empty() && theme.separator_style != crate::theme::SeparatorStyle::Off {
-        frame.render_widget(
-            Paragraph::new(super::separator_horizontal(theme).repeat(usize::from(separator.width)))
-                .style(background.fg(theme.preview_separator)),
-            separator,
-        );
-    }
+    super::chrome::draw_separator(
+        frame,
+        layout.separator,
+        theme,
+        background.fg(theme.preview_separator),
+    );
 
     draw_metadata(
         frame,

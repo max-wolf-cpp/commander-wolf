@@ -64,6 +64,7 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `:style <name>` / `:theme <name>` | Apply a named display style or UI theme with its syntax |
 | `:icons <nerd_font\|unicode\|none>` | Change icon display for this session |
 | `:name-colors <on\|off>` | Toggle icon-colored file names for this session |
+| `:panel-info <on\|off>` | Show or hide details below both file lists for this session |
 | `:file-color-policy <nearest\|original>` | Compare matched and original devicons colors in the generated theme |
 | `:q`, `q` | Exit |
 
@@ -72,6 +73,10 @@ The panels always divide the available workspace 50/50 and retain independent di
 Both file panels show size and last modification time by default. Set `workspace.show_size` or `workspace.show_modified` to `false` independently in `init.lua` to hide a column in both panels. Directories show `<DIR>` without a recursive size calculation. The parent row has no values. A dash marks unavailable data.
 
 Sizes use binary units such as `KiB`. Modification times use `DD.MM.YY HH:MM` in UTC, consistent with preview. As a panel narrows, it drops the time of day, shortens units (for example, `2.1K`) and then hides columns as needed to keep names readable. Widening the panel restores the configured columns. Directory editing shows only the editable names.
+
+Each file panel shows details for the entry under its own cursor, even when the list columns are hidden. Both panels start with details enabled. Set `wolf.option.set("workspace.show_panel_info", false)` in `init.lua` to hide them by default. Use `:panel-info on` or `:panel-info off` to change both panels for the current session. The divider follows `wolf.style.separator` and `:separator`. Choosing `off` for the separator leaves a blank row above the details.
+
+The details show the exact size in bytes, modification and creation times in UTC, and four attribute positions. On Windows, `R` means read-only, `H` hidden, `S` system, and `A` archive. Other platforms use file permissions for `R` and a leading dot for `H`. A dash marks an unset flag or unavailable value. Narrow panels shorten sizes and dates or stack the timestamps. When space is too limited, the file list takes priority. Directory editing and preview use the full panel.
 
 The status line shows the active panel's selection count beside the mode, for example `4 selected`. It counts each file or directory once, even when a manual mark overlaps the visual range. It excludes `..` and disappears when you clear the selection. On narrow screens only the number may fit beside the mode.
 
@@ -297,7 +302,7 @@ In command mode, `Tab` opens a floating list of public command names with descri
 
 Enter submits the selected command. Typing, Backspace, or history navigation closes the list and continues editing. Esc first closes it and restores the original input; another Esc exits command mode. No match leaves the input unchanged. Fixed arguments for `:layout`, `:border`, `:separator`, `:icons`, and `:name-colors` complete by prefix. `:colorscheme`, `:syntax`, `:style`, and `:theme` complete from the live component registries, including user definitions. Paths and free-form arguments do not complete. The default bindings `command.complete_next` and `command.complete_previous` can be replaced or removed using `wolf.keymap`.
 
-The `:file-color-policy` arguments `nearest` and `original` also complete by prefix.
+The `:panel-info` arguments `on` and `off` and the `:file-color-policy` arguments `nearest` and `original` also complete by prefix.
 
 ### Command history
 
@@ -349,6 +354,7 @@ wolf.style.color_file_names = false
 wolf.option.set("workspace.show_hidden", true)
 wolf.option.set("workspace.show_size", true)
 wolf.option.set("workspace.show_modified", true)
+wolf.option.set("workspace.show_panel_info", true)
 wolf.option.set("session.remember_directories", false)
 wolf.option.set("finder.show_hidden", false)
 wolf.option.set("finder.scroll_offset", 10)

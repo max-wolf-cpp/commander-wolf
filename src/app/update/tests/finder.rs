@@ -115,8 +115,7 @@ fn finder_streams_current_generation_sorts_navigates_and_reveals() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
-                size: None,
-                modified: None,
+                ..Default::default()
             }],
             selected: 0,
         },

@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::Action;
 use crate::file_operations::{PanelRefreshRequest, PanelRefreshResult};
-use crate::workspace::{DirectoryEntry, DirectorySnapshot, PanelId};
+use crate::workspace::{DirectoryEntry, DirectorySnapshot, FileAttributes, PanelId};
 
 pub fn load_directory(
     panel: PanelId,
@@ -43,9 +43,7 @@ pub fn load_snapshot(
                 name: "..".to_owned(),
                 is_directory: true,
                 is_parent: true,
-                is_hidden: false,
-                size: None,
-                modified: None,
+                ..DirectoryEntry::default()
             },
         );
     }
@@ -126,14 +124,18 @@ pub(super) fn read_entries(directory: &Path) -> Result<Vec<DirectoryEntry>, Stri
             format!("cannot inspect entry '{}': {error}", item.path().display())
         })?;
 
+        let name = item.file_name();
+        let hidden = is_hidden(&name, &metadata);
         entries.push(DirectoryEntry {
             path: item.path(),
-            name: item.file_name().to_string_lossy().into_owned(),
+            name: name.to_string_lossy().into_owned(),
             is_directory: file_type.is_dir(),
             is_parent: false,
-            is_hidden: is_hidden(&item.file_name(), &metadata),
+            is_hidden: hidden,
             size: file_type.is_file().then_some(metadata.len()),
             modified: metadata.modified().ok(),
+            created: metadata.created().ok(),
+            attributes: file_attributes(&metadata, hidden),
         });
     }
 
@@ -153,6 +155,28 @@ fn absolute_normalized(path: &Path) -> Result<PathBuf, String> {
     let base = std::env::current_dir()
         .map_err(|error| format!("cannot resolve current directory: {error}"))?;
     Ok(crate::file_operations::normalize_from(&base, path))
+}
+
+#[cfg(windows)]
+fn file_attributes(metadata: &fs::Metadata, _hidden: bool) -> FileAttributes {
+    use std::os::windows::fs::MetadataExt;
+
+    let flags = metadata.file_attributes();
+    FileAttributes {
+        read_only: flags & 0x01 != 0,
+        hidden: flags & 0x02 != 0,
+        system: flags & 0x04 != 0,
+        archive: flags & 0x20 != 0,
+    }
+}
+
+#[cfg(not(windows))]
+fn file_attributes(metadata: &fs::Metadata, hidden: bool) -> FileAttributes {
+    FileAttributes {
+        read_only: metadata.permissions().readonly(),
+        hidden,
+        ..FileAttributes::default()
+    }
 }
 
 pub(super) fn is_hidden(name: &std::ffi::OsStr, metadata: &fs::Metadata) -> bool {
@@ -220,6 +244,10 @@ mod tests {
         let entries = read_entries(&root.0).unwrap();
         assert_eq!(entries.len(), 3);
         assert!(entries.iter().all(|entry| entry.is_hidden));
+        for entry in entries {
+            assert_eq!(entry.attributes.hidden, entry.name != "system");
+            assert_eq!(entry.attributes.system, entry.name != "hidden");
+        }
     }
 
     #[test]
@@ -254,6 +282,12 @@ mod tests {
         let updated = &snapshot.entries[snapshot.selected];
         assert_eq!(updated.size, Some(5));
         assert_eq!(updated.modified, Some(modified));
+        let metadata = fs::metadata(&file).unwrap();
+        assert_eq!(updated.created, metadata.created().ok());
+        assert_eq!(
+            updated.attributes.read_only,
+            metadata.permissions().readonly()
+        );
     }
 
     #[test]

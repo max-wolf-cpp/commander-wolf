@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::{SelectionMotion, ViewportState, apply_selection_motion};
 
-pub use directory::{DirectoryEntry, DirectorySnapshot};
+pub use directory::{DirectoryEntry, DirectorySnapshot, FileAttributes};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PanelState {
@@ -85,8 +85,7 @@ mod tests {
                     is_directory: false,
                     is_parent: false,
                     is_hidden: false,
-                    size: None,
-                    modified: None,
+                    ..Default::default()
                 })
                 .collect(),
             ..PanelState::default()

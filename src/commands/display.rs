@@ -36,7 +36,14 @@ pub(super) fn display_action(
             invocation,
             "icons.set usage: :icons <nerd_font|unicode|none>",
         )?)?),
-        NameColorsSet => name_colors(invocation)?,
+        NameColorsSet => Action::SetNameColors(on_off(
+            invocation,
+            "name_colors.set usage: :name-colors <on|off>",
+        )?),
+        PanelInfoSet => Action::SetPanelInfo(on_off(
+            invocation,
+            "panel_info.set usage: :panel-info <on|off>",
+        )?),
         FileColorPolicySet => Action::SetDynamicFileColorPolicy(DynamicFileColorPolicy::parse(
             single_argument(invocation, ":file-color-policy <nearest|original>")?,
         )?),
@@ -58,17 +65,17 @@ pub(super) fn fixed_argument_values(
             "rounded", "plain", "double", "thick", "simple", "dashed", "off",
         ],
         (BuiltinCommand::IconsSet, []) => &["nerd_font", "unicode", "none"],
-        (BuiltinCommand::NameColorsSet, []) => &["on", "off"],
+        (BuiltinCommand::NameColorsSet | BuiltinCommand::PanelInfoSet, []) => &["on", "off"],
         (BuiltinCommand::FileColorPolicySet, []) => &["nearest", "original"],
         _ => &[],
     }
 }
 
-fn name_colors(invocation: &CommandInvocation) -> Result<Action, String> {
-    match invocation.arguments.as_slice() {
-        [value] if value == "on" => Ok(Action::SetNameColors(true)),
-        [value] if value == "off" => Ok(Action::SetNameColors(false)),
-        _ => Err("name_colors.set usage: :name-colors <on|off>".to_owned()),
+fn on_off(invocation: &CommandInvocation, usage: &str) -> Result<bool, String> {
+    match single_argument(invocation, usage)? {
+        "on" => Ok(true),
+        "off" => Ok(false),
+        _ => Err(usage.to_owned()),
     }
 }
 

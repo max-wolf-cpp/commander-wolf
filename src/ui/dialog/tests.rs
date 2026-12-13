@@ -360,8 +360,7 @@ fn directory_edit_confirmation_lists_colored_changes_and_actions() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
-                size: None,
-                modified: None,
+                ..Default::default()
             },
             DirectoryEntry {
                 path: "root/compile_commands.json".into(),
@@ -369,8 +368,7 @@ fn directory_edit_confirmation_lists_colored_changes_and_actions() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
-                size: None,
-                modified: None,
+                ..Default::default()
             },
         ],
         0,
@@ -456,8 +454,7 @@ fn delete_confirmation_names_the_target_and_uses_warning_actions() {
         is_directory: true,
         is_parent: false,
         is_hidden: false,
-        size: None,
-        modified: None,
+        ..Default::default()
     }];
     let refresh = [PanelId::Left, PanelId::Right].map(|panel| PanelRefreshRequest {
         panel,

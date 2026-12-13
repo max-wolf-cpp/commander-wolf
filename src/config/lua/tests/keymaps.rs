@@ -294,6 +294,7 @@ fn shipped_file_operation_aliases_and_keymaps_are_lua_owned() {
         "syntax",
         "icons",
         "name-colors",
+        "panel-info",
         "hidden",
     ] {
         assert!(

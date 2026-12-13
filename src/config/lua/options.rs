@@ -94,6 +94,9 @@ fn set_option(draft: &mut ConfigDraft, name: &str, value: Value) -> mlua::Result
         "session.remember_directories" => draft.remember_directories = boolean_option(name, value)?,
         "workspace.show_hidden" => draft.workspace.show_hidden = boolean_option(name, value)?,
         "workspace.show_size" => draft.workspace.columns.size = boolean_option(name, value)?,
+        "workspace.show_panel_info" => {
+            draft.workspace.show_panel_info = boolean_option(name, value)?
+        }
         "workspace.show_modified" => {
             draft.workspace.columns.modified = boolean_option(name, value)?
         }

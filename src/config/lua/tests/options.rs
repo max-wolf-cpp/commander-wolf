@@ -53,6 +53,7 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
         wolf.style.icons = "ascii"
         wolf.option.set("workspace.show_hidden", false)
         wolf.option.set("workspace.show_size", false)
+        wolf.option.set("workspace.show_panel_info", false)
     "#,
     )
     .unwrap();
@@ -65,6 +66,7 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
                 modified: true
             },
             line_numbers: LineNumberMode::Absolute,
+            show_panel_info: false,
             color_file_names: false,
             show_hidden: false,
             scroll_offset: 4,
@@ -75,7 +77,7 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
 }
 
 #[test]
-fn panel_columns_default_to_visible_and_require_independent_booleans() {
+fn panel_columns_and_info_default_to_visible_and_require_independent_booleans() {
     let root = TestDirectory::new();
     let paths = paths(&root.0);
     fs::create_dir_all(&paths.config).unwrap();
@@ -93,7 +95,11 @@ fn panel_columns_default_to_visible_and_require_independent_booleans() {
         .columns;
     assert!(configured.size && !configured.modified);
 
-    for name in ["workspace.show_size", "workspace.show_modified"] {
+    for name in [
+        "workspace.show_size",
+        "workspace.show_modified",
+        "workspace.show_panel_info",
+    ] {
         fs::write(&init, format!("wolf.option.set('{name}', 'yes')")).unwrap();
         let runtime = ConfigRuntime::load(paths.clone(), false).unwrap();
         assert!(
@@ -103,6 +109,7 @@ fn panel_columns_default_to_visible_and_require_independent_booleans() {
                 .is_some_and(|warning| warning.contains(name))
         );
         assert_eq!(runtime.workspace_options().columns, defaults);
+        assert!(runtime.workspace_options().show_panel_info);
     }
 }
 
@@ -219,6 +226,7 @@ fn invalid_workspace_option_rolls_back_to_shipped_defaults() {
                 modified: true
             },
             line_numbers: LineNumberMode::Relative,
+            show_panel_info: true,
             color_file_names: false,
             show_hidden: true,
             scroll_offset: 10,

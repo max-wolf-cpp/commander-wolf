@@ -65,6 +65,19 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             )));
             Vec::new()
         }
+        Action::SetPanelInfo(enabled) => {
+            if state.workspace.show_panel_info != enabled {
+                state.workspace.show_panel_info = enabled;
+                let rows = crate::ui::panel_rows(state, state.terminal_size);
+                state.workspace.set_visible_rows(rows.list);
+            }
+            state.notification = Some(Notification::info(if enabled {
+                "Panel info enabled"
+            } else {
+                "Panel info disabled"
+            }));
+            Vec::new()
+        }
         Action::SetDynamicFileColorPolicy(policy) => {
             vec![Effect::SetDynamicFileColorPolicy(policy)]
         }
@@ -104,18 +117,9 @@ fn set_ui_styles(
     state.status_line_options.style = footer_style;
     state.workspace.panel_style = panel_style;
 
-    let panel_rows = usize::from(
-        crate::ui::resolve_layout_with_styles(
-            state.terminal_size.area(),
-            state.workspace.preview_panel(),
-            state.preview_options.media_percent,
-            footer_style,
-            panel_style,
-        )
-        .left_inner
-        .height,
-    );
-    state.workspace.set_visible_rows(panel_rows);
+    let rows = crate::ui::panel_rows(state, state.terminal_size);
+    state.workspace.set_visible_rows(rows.list);
+    state.directory_edit.set_visible_rows(rows.editor);
     resize_preview(state);
     state.notification = Some(Notification::info(notification));
 
@@ -139,7 +143,10 @@ fn resize(
     }
 
     state.workspace.set_visible_rows(panel_rows);
-    state.directory_edit.set_visible_rows(panel_rows);
+    if state.directory_edit.active {
+        let rows = crate::ui::panel_rows(state, size);
+        state.directory_edit.set_visible_rows(rows.editor);
+    }
     state
         .finder
         .set_visible_rows(finder_rows, state.finder_options.scroll_offset);

@@ -3,7 +3,15 @@ use std::time::SystemTime;
 
 use super::PanelState;
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct FileAttributes {
+    pub read_only: bool,
+    pub hidden: bool,
+    pub system: bool,
+    pub archive: bool,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DirectoryEntry {
     pub path: PathBuf,
     pub name: String,
@@ -12,6 +20,8 @@ pub struct DirectoryEntry {
     pub is_hidden: bool,
     pub size: Option<u64>,
     pub modified: Option<SystemTime>,
+    pub created: Option<SystemTime>,
+    pub attributes: FileAttributes,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

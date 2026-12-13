@@ -35,6 +35,7 @@ pub(super) fn process_actions(
                 | Action::SetBorderStyle(_)
                 | Action::SetIconMode(_)
                 | Action::SetNameColors(_)
+                | Action::SetPanelInfo(_)
         );
         let changes_help = matches!(
             &action,

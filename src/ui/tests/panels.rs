@@ -1,5 +1,147 @@
 use super::*;
 
+fn info_state(columns: u16) -> AppState {
+    use crate::workspace::{FileAttributes, PanelColumns};
+    use std::time::{Duration, UNIX_EPOCH};
+
+    let mut state = AppState::new(
+        ".".into(),
+        "HalfBlock".into(),
+        TerminalSize { columns, rows: 24 },
+        WorkspaceOptions {
+            columns: PanelColumns {
+                size: false,
+                modified: false,
+            },
+            ..WorkspaceOptions::default()
+        },
+    );
+    for (index, panel) in state.workspace.panels.iter_mut().enumerate() {
+        panel.entries = [("Cargo.toml", 2191), ("main.rs", 1425)]
+            .into_iter()
+            .map(|(name, size)| DirectoryEntry {
+                name: name.into(),
+                path: name.into(),
+                size: Some(size),
+                modified: Some(UNIX_EPOCH + Duration::from_secs(1_709_219_226)),
+                created: Some(UNIX_EPOCH),
+                attributes: FileAttributes {
+                    read_only: name == "main.rs",
+                    archive: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            })
+            .collect();
+        panel.selected = index;
+        panel.marked.insert("main.rs".into());
+    }
+    state
+}
+
+fn info_rows(state: &AppState, theme: &Theme) -> [Vec<String>; 2] {
+    let size = state.terminal_size;
+    let mut terminal = Terminal::new(TestBackend::new(size.columns, size.rows)).unwrap();
+    terminal.draw(|frame| draw(frame, state, theme)).unwrap();
+    let buf = terminal.backend().buffer();
+    let layout = resolve_layout_with_styles(
+        size.area(),
+        None,
+        state.preview_options.media_percent,
+        state.status_line_options.style,
+        state.workspace.panel_style,
+    );
+    // Inspect the same cells when the info is hidden to catch leftover content.
+    let rows = layout.panel_info_height(true);
+    [layout.left_inner, layout.right_inner].map(|inner| {
+        (inner.bottom() - rows..inner.bottom())
+            .map(|y| {
+                (inner.x..inner.right())
+                    .map(|x| buf[(x, y)].symbol())
+                    .collect()
+            })
+            .collect()
+    })
+}
+
+#[test]
+fn panel_info_follows_each_cursor_even_with_list_columns_hidden() {
+    let mut state = info_state(120);
+    let theme = Theme::emergency_monochrome();
+    let [left, right] = info_rows(&state, &theme);
+    assert_eq!(
+        left[1].trim(),
+        "Size        2,191 B          Modified  29.02.24 15:07:06"
+    );
+    assert_eq!(
+        left[2].trim(),
+        "Attributes  ---A             Created   01.01.70 00:00:00"
+    );
+    assert!(right[1].contains("1,425 B"));
+    assert!(right[2].contains("R--A"));
+
+    state.workspace.active_mut().selected = 1;
+    assert_eq!(info_rows(&state, &theme), [right.clone(), right]);
+    state.workspace.show_panel_info = false;
+    assert!(
+        info_rows(&state, &theme)
+            .iter()
+            .flatten()
+            .all(|row| row.trim().is_empty())
+    );
+}
+
+#[test]
+fn panel_info_follows_separator_style_and_keeps_one_cell_of_padding() {
+    use crate::theme::SeparatorStyle;
+    let mut state = info_state(120);
+    let mut theme = Theme::emergency_monochrome();
+    for panels in [
+        PanelStyle::Framed,
+        PanelStyle::Borderless,
+        PanelStyle::Compact,
+    ] {
+        state.workspace.panel_style = panels;
+        for (separator, glyph) in [
+            (SeparatorStyle::Simple, "-"),
+            (SeparatorStyle::Double, "═"),
+            (SeparatorStyle::Dashed, "┄"),
+            (SeparatorStyle::Off, " "),
+        ] {
+            theme.separator_style = separator;
+            for rows in info_rows(&state, &theme) {
+                let rule = glyph.repeat(rows[0].chars().count() - 2);
+                assert_eq!(rows[0], format!(" {rule} "));
+                assert!(rows[1].contains("Modified"));
+                assert!(rows[2].contains("Created"));
+            }
+        }
+    }
+}
+
+#[test]
+fn narrow_panel_info_stacks_dates_and_handles_directories_and_unknown_values() {
+    let mut state = info_state(44);
+    let theme = Theme::emergency_monochrome();
+    let [left, right] = info_rows(&state, &theme);
+    assert_eq!(left[1].trim(), "2,191 B       ---A");
+    assert_eq!(left[2].trim(), "Mod 29.02.24 15:07");
+    assert_eq!(left[3].trim(), "Cre 01.01.70 00:00");
+    assert!(right[1].contains("R--A"));
+
+    state.workspace.panels[0].entries[0] = DirectoryEntry {
+        is_directory: true,
+        ..Default::default()
+    };
+    state.workspace.panels[1].entries[1].is_parent = true;
+    let [dir, parent] = info_rows(&state, &theme);
+    assert!(dir[1].contains("<DIR>"));
+    assert_eq!(dir[3].trim(), "Cre -");
+    assert_eq!(parent[1].trim(), "-             ----");
+    state.workspace.panels[1].entries.clear();
+    assert_eq!(info_rows(&state, &theme)[1], parent);
+}
+
 fn panel_rows(width: u16, size: bool, modified: bool) -> Vec<String> {
     use crate::workspace::{LineNumberMode, PanelColumns};
     use std::time::{Duration, UNIX_EPOCH};
@@ -36,6 +178,7 @@ fn panel_rows(width: u16, size: bool, modified: bool) -> Vec<String> {
             is_hidden: false,
             size: bytes,
             modified: (!matches!(name, ".." | "unknown")).then_some(timestamp),
+            ..Default::default()
         })
         .collect();
         panel.selected = 2;
@@ -138,9 +281,7 @@ fn file_presentation_is_consistent_across_lists_and_icon_modes() {
         path: name.into(),
         is_directory,
         is_hidden,
-        size: None,
-        modified: None,
-        is_parent: false,
+        ..Default::default()
     });
     for mode in [IconMode::NerdFont, IconMode::Unicode, IconMode::None] {
         for colored in [false, true] {
@@ -326,8 +467,7 @@ fn active_and_inactive_panels_use_distinct_styles_and_only_active_selection() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         }];
     }
     state.workspace.icon_mode = IconMode::Unicode;

@@ -213,6 +213,7 @@ pub enum Action {
     SetBorderStyle(BorderStyle),
     SetIconMode(IconMode),
     SetNameColors(bool),
+    SetPanelInfo(bool),
     SetDynamicFileColorPolicy(crate::theme::DynamicFileColorPolicy),
     UseTheme(String),
     UsePalette(String),

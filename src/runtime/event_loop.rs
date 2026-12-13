@@ -208,18 +208,8 @@ fn startup_state(
     state.dialog_options = config.dialog_options();
     state.file_associations = config.file_associations();
 
-    let panel_rows = usize::from(
-        crate::ui::resolve_layout_with_styles(
-            terminal_size.area(),
-            None,
-            state.preview_options.media_percent,
-            state.status_line_options.style,
-            state.workspace.panel_style,
-        )
-        .left_inner
-        .height,
-    );
-    state.workspace.set_visible_rows(panel_rows);
+    let rows = crate::ui::panel_rows(&state, terminal_size);
+    state.workspace.set_visible_rows(rows.list);
     if let Some(warning) = config.load_warning.clone() {
         state.notification = Some(Notification::error(warning));
     }

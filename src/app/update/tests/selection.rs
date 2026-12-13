@@ -180,8 +180,7 @@ fn selection_count_follows_marks_and_ranges_on_the_active_panel_only() {
             is_directory: true,
             is_parent: true,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         },
     );
     panel.entries[1].is_directory = true;
@@ -260,8 +259,7 @@ fn visual_range_and_manual_marks_form_one_batch_then_leave_visual_mode() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         });
     for entry in &mut state.workspace.panel_mut(PanelId::Left).entries {
         entry.path = PathBuf::from("left").join(&entry.name);

@@ -117,8 +117,7 @@ fn marked_entries_render_a_stable_marker_column() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         }],
         ..PanelState::default()
     };
@@ -140,6 +139,7 @@ fn marked_entries_render_a_stable_marker_column() {
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
                     columns: Default::default(),
+                    info_height: 0,
                     panel_style: PanelStyle::Framed,
                 },
                 &Theme::emergency_monochrome(),
@@ -159,8 +159,7 @@ fn nerd_font_file_icon_keeps_its_upstream_color() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         }],
         ..PanelState::default()
     };
@@ -182,6 +181,7 @@ fn nerd_font_file_icon_keeps_its_upstream_color() {
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
                     columns: Default::default(),
+                    info_height: 0,
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,
@@ -207,8 +207,7 @@ fn selected_text_color_overrides_icons_on_the_selected_row() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         }],
         ..PanelState::default()
     };
@@ -232,6 +231,7 @@ fn selected_text_color_overrides_icons_on_the_selected_row() {
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
                     columns: Default::default(),
+                    info_height: 0,
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,
@@ -267,6 +267,7 @@ fn selected_text_color_overrides_icons_on_the_selected_row() {
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
                     columns: Default::default(),
+                    info_height: 0,
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,
@@ -294,8 +295,7 @@ fn visual_anchor_highlights_the_contiguous_range() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
-                size: None,
-                modified: None,
+                ..Default::default()
             })
             .collect(),
         selected: 2,
@@ -328,6 +328,7 @@ fn visual_anchor_highlights_the_contiguous_range() {
                     icon_mode: IconMode::NerdFont,
                     color_file_names: false,
                     columns: Default::default(),
+                    info_height: 0,
                     panel_style: PanelStyle::Framed,
                 },
                 &theme,

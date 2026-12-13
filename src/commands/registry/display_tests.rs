@@ -25,6 +25,8 @@ fn session_display_commands_validate_fixed_arguments() {
         ),
         ("name_colors.set", "on", Action::SetNameColors(true)),
         ("name_colors.set", "off", Action::SetNameColors(false)),
+        ("panel_info.set", "on", Action::SetPanelInfo(true)),
+        ("panel_info.set", "off", Action::SetPanelInfo(false)),
     ] {
         let dispatch = |arguments: Vec<String>| {
             registry.dispatch(CommandInvocation::new(
@@ -47,6 +49,7 @@ fn session_display_commands_validate_fixed_arguments() {
         ("border.set", "mystery"),
         ("icons.set", "emoji"),
         ("name_colors.set", "toggle"),
+        ("panel_info.set", "left"),
     ] {
         assert!(
             registry

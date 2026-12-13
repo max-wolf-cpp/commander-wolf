@@ -90,6 +90,14 @@ fn component_commands_switch_only_their_layer_and_complete_live_names() {
         CommandDispatch::Actions(vec![Action::SetSeparatorStyle(SeparatorStyle::Off)])
     );
     assert_eq!(
+        runtime.command_line(":panel-info off").unwrap(),
+        CommandDispatch::Actions(vec![Action::SetPanelInfo(false)])
+    );
+    assert_eq!(
+        runtime.command_line(":panel-info on").unwrap(),
+        CommandDispatch::Actions(vec![Action::SetPanelInfo(true)])
+    );
+    assert_eq!(
         runtime.command_line(":colorscheme far").unwrap(),
         CommandDispatch::Actions(vec![Action::UsePalette("far".into())])
     );

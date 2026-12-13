@@ -43,17 +43,7 @@ fn handle_resize(
     resolver.reset();
     actions.push_back(Action::SetPendingKeys(String::new()));
 
-    let panel_rows = usize::from(
-        crate::ui::resolve_layout_with_styles(
-            size.area(),
-            state.workspace.preview_panel(),
-            state.preview_options.media_percent,
-            state.status_line_options.style,
-            state.workspace.panel_style,
-        )
-        .left_inner
-        .height,
-    );
+    let panel_rows = crate::ui::panel_rows(state, size).list;
     let finder_rows = crate::ui::finder_visible_rows(size.area());
     let tree_rows = crate::ui::tree_visible_rows(size.area());
 

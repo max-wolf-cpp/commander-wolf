@@ -244,6 +244,7 @@ wolf.style.icons = "nerd_font" -- nerd_font, unicode, none
 wolf.option.set("workspace.show_hidden", true)
 wolf.option.set("workspace.show_size", true)
 wolf.option.set("workspace.show_modified", true)
+wolf.option.set("workspace.show_panel_info", true)
 wolf.option.set("session.remember_directories", true)
 
 -- Optional: an explicit text editor for text files and Space, o, c.

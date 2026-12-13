@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::Line;
 use ratatui::widgets::{Block, Paragraph};
@@ -9,6 +9,17 @@ use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::theme::Theme;
+
+pub(super) fn draw_separator(frame: &mut Frame<'_>, area: Rect, theme: &Theme, style: Style) {
+    let inner = area.inner(Margin::new(1, 0));
+    let glyph = super::separator_horizontal(theme);
+    if inner.is_empty() || glyph.is_empty() {
+        return;
+    }
+
+    let rule = glyph.repeat(usize::from(inner.width));
+    frame.render_widget(Paragraph::new(rule).style(style), inner);
+}
 
 pub(super) fn draw_titled_block(
     frame: &mut Frame<'_>,

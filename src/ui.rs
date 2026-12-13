@@ -10,6 +10,7 @@ use crate::workspace::{PanelId, PanelStyle};
 pub use directory_tree::visible_rows as tree_visible_rows;
 pub use finder::{preview_layout as finder_preview_layout, visible_rows as finder_visible_rows};
 pub use help::visible_rows as help_visible_rows;
+pub(crate) use layout::panel_rows;
 pub use layout::{
     AppLayout, PreviewLayout, resolve_layout, resolve_layout_with_preview,
     resolve_layout_with_style, resolve_layout_with_styles,
@@ -78,6 +79,7 @@ fn draw_workspace(
     theme: &Theme,
 ) {
     draw_panel_gap(frame, layout, state.workspace.panel_style, theme);
+    let info_height = layout.panel_info_height(state.workspace.show_panel_info);
 
     for panel_id in [PanelId::Left, PanelId::Right] {
         if preview_panel == Some(panel_id) {
@@ -103,6 +105,7 @@ fn draw_workspace(
                     icon_mode: state.workspace.icon_mode,
                     color_file_names: state.workspace.color_file_names,
                     columns: state.workspace.columns,
+                    info_height,
                     panel_style: state.workspace.panel_style,
                 },
                 theme,

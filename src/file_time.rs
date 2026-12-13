@@ -3,6 +3,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Clone, Copy)]
 pub(crate) enum TimeFormat {
     Full,
+    DateAndSeconds,
     DateAndMinutes,
     Date,
 }
@@ -19,6 +20,11 @@ pub(crate) fn format_utc(time: SystemTime, format: TimeFormat) -> Option<String>
             let second = seconds % 60;
             format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02}:{second:02} UTC")
         }
+        TimeFormat::DateAndSeconds => format!(
+            "{day:02}.{month:02}.{:02} {hour:02}:{minute:02}:{:02}",
+            year % 100,
+            seconds % 60
+        ),
         TimeFormat::DateAndMinutes => format!(
             "{day:02}.{month:02}.{:02} {hour:02}:{minute:02}",
             year % 100

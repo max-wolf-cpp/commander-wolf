@@ -1,6 +1,8 @@
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 
+use crate::app::AppState;
 use crate::status_line::UiStyle;
+use crate::terminal::TerminalSize;
 use crate::workspace::{PanelId, PanelStyle};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -37,6 +39,16 @@ struct FooterLayout {
 }
 
 impl AppLayout {
+    pub(super) fn panel_info_height(self, enabled: bool) -> u16 {
+        // Both lists share a viewport height, including on odd terminal widths.
+        let width = self.left_inner.width.min(self.right_inner.width);
+        match (enabled, width, self.left_inner.height) {
+            (true, 38.., 6..) => 3,
+            (true, 20.., 7..) => 4,
+            _ => 0,
+        }
+    }
+
     pub fn panel(self, panel: PanelId) -> Rect {
         match panel {
             PanelId::Left => self.left_panel,
@@ -49,6 +61,28 @@ impl AppLayout {
             PanelId::Left => self.left_inner,
             PanelId::Right => self.right_inner,
         }
+    }
+}
+
+pub(crate) struct PanelRows {
+    pub list: usize,
+    pub editor: usize,
+}
+
+pub(crate) fn panel_rows(state: &AppState, size: TerminalSize) -> PanelRows {
+    let layout = resolve_layout_with_styles(
+        size.area(),
+        None,
+        state.preview_options.media_percent,
+        state.status_line_options.style,
+        state.workspace.panel_style,
+    );
+    let height = layout.left_inner.height;
+    let info_height = layout.panel_info_height(state.workspace.show_panel_info);
+
+    PanelRows {
+        list: usize::from(height - info_height),
+        editor: usize::from(height),
     }
 }
 
@@ -279,6 +313,23 @@ mod tests {
         let odd = resolve_layout(Rect::new(0, 0, 101, 30), None);
         assert!(odd.left_panel.width.abs_diff(odd.right_panel.width) <= 1);
         assert_eq!(odd.left_panel.width + odd.right_panel.width, 101);
+    }
+
+    #[test]
+    fn panel_info_uses_the_same_height_on_both_sides_and_keeps_room_for_files() {
+        for (columns, rows, height) in [
+            (120, 24, 3),
+            (80, 24, 3),
+            (79, 24, 4),
+            (44, 14, 4),
+            (43, 24, 0),
+            (60, 13, 0),
+            (80, 12, 0),
+        ] {
+            let layout = resolve_layout(Rect::new(0, 0, columns, rows), None);
+            assert_eq!(layout.panel_info_height(true), height, "{columns} x {rows}");
+            assert_eq!(layout.panel_info_height(false), 0);
+        }
     }
 
     #[test]

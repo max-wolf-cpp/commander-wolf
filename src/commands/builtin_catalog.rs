@@ -527,6 +527,11 @@ const DISPLAY: &[BuiltinDefinition] = &[
         "Enable or disable icon-colored file names for this session",
     ),
     (
+        "panel_info.set",
+        BuiltinCommand::PanelInfoSet,
+        "Show or hide file details in both panels for this session",
+    ),
+    (
         "file_color_policy.set",
         BuiltinCommand::FileColorPolicySet,
         "Compare nearest and original devicons colors in the generated theme",

@@ -85,7 +85,7 @@ fn format_size(bytes: u64) -> String {
     }
 }
 
-fn grouped_integer(value: u64) -> String {
+pub(crate) fn grouped_integer(value: u64) -> String {
     let digits = value.to_string();
     let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
     for (index, character) in digits.chars().enumerate() {

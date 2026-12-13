@@ -13,6 +13,7 @@ use super::chrome::{draw_borderless_title, draw_titled_block};
 
 mod columns;
 mod directory_edit;
+mod info;
 mod rows;
 
 pub struct PanelOverlay<'a> {
@@ -22,6 +23,7 @@ pub struct PanelOverlay<'a> {
     pub icon_mode: IconMode,
     pub color_file_names: bool,
     pub columns: PanelColumns,
+    pub info_height: u16,
     pub panel_style: PanelStyle,
 }
 
@@ -49,24 +51,32 @@ pub fn draw_panel(
         return;
     }
 
+    let mut list = inner;
+    if overlay.info_height > 0 {
+        list.height = inner.height.saturating_sub(overlay.info_height);
+        let area = Rect::new(
+            inner.x,
+            list.bottom(),
+            inner.width,
+            inner.height - list.height,
+        );
+        info::draw(frame, area, panel.selected_entry(), theme);
+    }
+
     if panel.entries.is_empty() {
         frame.render_widget(
             List::new([ListItem::new("(empty)")])
                 .style(Style::default().fg(theme.inactive_title).bg(theme.base)),
-            inner,
+            list,
         );
         return;
     }
 
-    let layout = columns::RowLayout::new(
-        inner.width,
-        line_numbers,
-        overlay.icon_mode,
-        overlay.columns,
-    );
+    let layout =
+        columns::RowLayout::new(list.width, line_numbers, overlay.icon_mode, overlay.columns);
     let first = panel.viewport.scroll.min(panel.entries.len());
     let last = first
-        .saturating_add(usize::from(inner.height))
+        .saturating_add(usize::from(list.height))
         .min(panel.entries.len());
     let items = panel.entries[first..last]
         .iter()
@@ -86,7 +96,7 @@ pub fn draw_panel(
 
     frame.render_widget(
         List::new(items).style(Style::default().bg(theme.base)),
-        inner,
+        list,
     );
 }
 

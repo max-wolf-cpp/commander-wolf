@@ -131,7 +131,7 @@ pub(super) fn builtin_action(
         HelpOpen => Action::OpenHelp,
 
         LayoutSet | BorderSet | SeparatorSet | PaletteUse | SyntaxUse | DisplayStyleUse
-        | IconsSet | NameColorsSet | FileColorPolicySet | ThemeUse => {
+        | IconsSet | NameColorsSet | PanelInfoSet | FileColorPolicySet | ThemeUse => {
             display::display_action(command, invocation)?
         }
 
@@ -205,6 +205,7 @@ fn validate_argument_policy(
                 | BuiltinCommand::DisplayStyleUse
                 | BuiltinCommand::IconsSet
                 | BuiltinCommand::NameColorsSet
+                | BuiltinCommand::PanelInfoSet
                 | BuiltinCommand::FileColorPolicySet
                 | BuiltinCommand::ThemeUse
         )

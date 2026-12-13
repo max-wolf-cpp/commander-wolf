@@ -112,7 +112,7 @@ impl RowLayout {
     }
 }
 
-fn format_size(bytes: u64, short: bool) -> String {
+pub(super) fn format_size(bytes: u64, short: bool) -> String {
     if bytes < 1024 {
         return if short {
             format!("{bytes}B")

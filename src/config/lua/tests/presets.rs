@@ -182,8 +182,7 @@ fn shipped_far_highlights_only_the_active_panels_cursor_and_path_title() {
                 is_directory: false,
                 is_parent: false,
                 is_hidden: false,
-                size: None,
-                modified: None,
+                ..Default::default()
             })
             .to_vec();
     }
@@ -606,8 +605,7 @@ fn shipped_nvim_renders_borderless_panels_plain_names_and_rounded_floats() {
             is_directory: false,
             is_parent: false,
             is_hidden: false,
-            size: None,
-            modified: None,
+            ..Default::default()
         })
         .to_vec();
     let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
