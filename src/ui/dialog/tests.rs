@@ -17,98 +17,50 @@ fn file_conflict_surfaces_operation_title_actions_and_accented_shortcuts() {
     let mut state = conflict_fixture();
 
     let text = command_line_text(&state);
-    assert!(text.starts_with("Copy conflict: File already exists | to/a | New"));
-    assert!(text.contains("Existing"));
-    assert!(text.contains("[O]verwrite   [S]kip   [C]ancel"));
+    assert!(text.starts_with("Copy conflict: a | New"));
+    assert!(text.contains(" | a | Existing"));
+    assert!(text.contains(" | to/a | "));
+    assert!(text.ends_with("[O]verwrite   [S]kip   [C]ancel"));
     assert!(text.contains("[ ] Apply to [a]ll remaining conflicts"));
+    assert!(!text.contains("1 / 2"));
     state.file_conflict.as_mut().unwrap().toggle_apply_to_all();
     assert!(command_line_text(&state).contains("[x] Apply to [a]ll remaining conflicts"));
 
     let accent = ratatui::style::Color::Rgb(250, 179, 135);
     let mut theme = Theme::emergency_monochrome();
-    theme.dialog_warning = Rgb {
-        red: 250,
-        green: 179,
-        blue: 135,
-    }
-    .into();
-    let (_, lines, height, _) = content(&state, &theme);
-    assert_eq!(height, 11);
-    assert_eq!(lines[6].spans[1].content, "a");
-    for span in [
-        &lines[6].spans[1],
-        &lines[8].spans[1],
-        &lines[8].spans[3],
-        &lines[8].spans[5],
-    ] {
-        assert_eq!(span.style.fg, Some(accent));
-        assert!(span.style.add_modifier.contains(Modifier::BOLD));
-    }
-    for span in [
-        &lines[6].spans[0],
-        &lines[6].spans[2],
-        &lines[8].spans[0],
-        &lines[8].spans[2],
-        &lines[8].spans[4],
-        &lines[8].spans[6],
-    ] {
-        assert_eq!(span.style, Style::default());
-    }
-    let buttons = lines[8]
-        .spans
+    theme.dialog_warning = accent;
+    let dialog = super::content::build(&state, &theme, Some(Rect::new(0, 0, 76, 22)));
+    let keys: Vec<_> = dialog
+        .actions
         .iter()
+        .flat_map(|line| &line.spans)
+        .filter(|span| {
+            span.style.fg == Some(accent) && span.style.add_modifier.contains(Modifier::BOLD)
+        })
         .map(|span| span.content.as_ref())
-        .collect::<String>();
-    assert_eq!(buttons, " Overwrite   Skip   Cancel");
+        .collect();
+    assert_eq!(keys, ["a", "O", "S", "C"]);
+    for span in dialog.actions.iter().flat_map(|line| &line.spans) {
+        if !keys.contains(&span.content.as_ref()) {
+            assert_eq!(span.style, Style::default());
+        }
+    }
 
     state.mode = AppMode::Confirm;
     let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
     terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
-    let dialog = super::content::build(&state, &theme, false);
-    let body = Paragraph::new(dialog.body).wrap(Wrap { trim: false });
-    let actions = Paragraph::new(dialog.actions).wrap(Wrap { trim: false });
-    let area = centered_dialog(Rect::new(0, 0, 80, 24), 76, &body, &actions);
-    assert_eq!(
-        terminal.backend().buffer()[(area.x, area.y)].fg,
-        theme.dialog_warning
-    );
-    let title_cell = &terminal.backend().buffer()[(area.x + 5, area.y)];
-    assert_eq!(title_cell.symbol(), "C");
-    assert_eq!(title_cell.fg, theme.dialog_warning);
-    assert!(title_cell.modifier.contains(Modifier::BOLD));
-    let inner_x = area.x + 1;
-    let message_y = area.y + 1;
-    assert_eq!(
-        terminal.backend().buffer()[(inner_x, message_y)].symbol(),
-        " "
-    );
-    assert_eq!(
-        terminal.backend().buffer()[(inner_x + 1, message_y)].symbol(),
-        "F"
-    );
-    let destination_y = area.y + 2;
-    assert_eq!(
-        terminal.backend().buffer()[(inner_x, destination_y)].symbol(),
-        " "
-    );
-    assert_eq!(
-        terminal.backend().buffer()[(inner_x + 1, destination_y)].symbol(),
-        "t"
-    );
-    let actions_y = area.y + 9;
-    assert_eq!(
-        terminal.backend().buffer()[(inner_x, actions_y)].symbol(),
-        " "
-    );
-    assert_eq!(
-        terminal.backend().buffer()[(inner_x + 1, actions_y)].symbol(),
-        "O"
-    );
+    let buffer = terminal.backend().buffer();
+    let title_y = (0..24).find(|&y| buffer[(7, y)].symbol() == "C").unwrap();
+    assert_eq!(buffer[(2, title_y)].fg, accent);
+    assert_eq!(buffer[(7, title_y)].fg, accent);
+    assert!(buffer[(7, title_y)].modifier.contains(Modifier::BOLD));
+    assert_eq!(buffer[(4, title_y + 1)].symbol(), "a");
+    assert!(buffer[(4, title_y + 1)].modifier.contains(Modifier::BOLD));
+    assert!(rendered_dialog(&state, 80, 24).contains("[x] Apply to all remaining conflicts"));
 
     let conflict_state = state.file_conflict.as_mut().unwrap();
     conflict_state.request.operations.truncate(1);
-    let (_, lines, height, _) = content(&state, &theme);
-    assert_eq!(height, 9);
+    let (_, lines, _, _) = content(&state, &theme);
     assert!(!command_line_text(&state).contains("Apply to"));
     assert!(lines.iter().all(|line| {
         !line
@@ -128,7 +80,7 @@ fn file_conflict_surfaces_operation_title_actions_and_accented_shortcuts() {
 }
 
 #[test]
-fn conflict_dialog_fits_wrapped_paths_metadata_and_all_controls() {
+fn conflict_dialog_fits_paths_metadata_and_all_controls() {
     let paths = [
         r"E:\Repositories\MaxWolf\ConfigVault\WindowsTerminal\Microsoft.PowerShell_profile.ps1"
             .to_owned(),
@@ -153,8 +105,17 @@ fn conflict_dialog_fits_wrapped_paths_metadata_and_all_controls() {
                 conflict.existing_metadata.modified = "2026-05-21 17:10:33 UTC".into();
 
                 let text = rendered_dialog(&state, columns, 40);
+                assert!(text.contains("New"), "{columns}, {batch}: {text}");
                 assert!(
-                    text.contains("File already exists"),
+                    text.contains("1.58 KiB (1,621 bytes)"),
+                    "{columns}, {batch}: {text}"
+                );
+                assert!(
+                    text.contains("2026-10-11 19:01:35 UTC"),
+                    "{columns}, {batch}: {text}"
+                );
+                assert!(
+                    text.contains("2026-05-21 17:10:33 UTC"),
                     "{columns}, {batch}: {text}"
                 );
                 assert!(text.contains("Existing"), "{columns}, {batch}: {text}");
@@ -176,13 +137,166 @@ fn conflict_dialog_fits_wrapped_paths_metadata_and_all_controls() {
 }
 
 #[test]
+fn narrow_conflict_shortens_metadata_only_at_complete_values() {
+    let mut state = conflict_fixture();
+    state.mode = AppMode::Confirm;
+    let metadata = &mut state.file_conflict.as_mut().unwrap().conflicts[0].new_metadata;
+    metadata.size = "3.20 KiB (3,277 bytes)".into();
+    metadata.modified = "2026-12-12 10:24:00 UTC".into();
+
+    for (columns, expected) in [(26, "New 3.20 KiB"), (34, "New 3.20 KiB 2026-12-12")] {
+        let text = rendered_dialog(&state, columns, 9);
+        let row = text.lines().find(|row| row.contains("New")).unwrap();
+        let details = row.trim_matches(|c| !char::is_alphanumeric(c));
+        assert_eq!(
+            details.split_whitespace().collect::<Vec<_>>().join(" "),
+            expected,
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn nested_conflict_compares_the_current_pair_and_counts_only_conflicts() {
+    use crate::app::{Action, update};
+    use crate::file_operations::DirectoryTransfer;
+
+    let mut state = conflict_fixture();
+    state.mode = AppMode::Confirm;
+    let batch = state.file_conflict.as_mut().unwrap();
+    let mut second = batch.conflicts[0].clone();
+    second.source = "D:/Work/wolf/themes/colors.lua".into();
+    second.destination = "D:/Backup/wolf/themes/colors.lua".into();
+    second.new_metadata.size = "214 B (214 bytes)".into();
+    second.new_metadata.modified = "2026-12-12 10:24:00 UTC".into();
+    second.existing_metadata.size = "153 B (153 bytes)".into();
+    second.existing_metadata.modified = "2026-12-10 18:03:00 UTC".into();
+    let mut entries = batch.request.operations.clone();
+    entries.push(FileOperation::Copy {
+        source: second.source.clone(),
+        destination: second.destination.clone(),
+        overwrite: false,
+    });
+    batch.request.operations = vec![FileOperation::MergeDirectory {
+        source: "D:/Work/wolf".into(),
+        destination: "D:/Backup/wolf".into(),
+        transfer: DirectoryTransfer::Copy,
+        entries,
+    }];
+    batch.conflicts.push(second);
+
+    assert!(rendered_dialog(&state, 80, 24).contains("1 / 2"));
+    update(&mut state, Action::SkipFileConflict);
+    update(&mut state, Action::ToggleFileConflictApplyToAll);
+    let text = rendered_dialog(&state, 80, 24);
+    assert!(
+        text.lines()
+            .any(|row| row.contains("colors.lua") && row.contains("2 / 2"))
+    );
+    let rows: Vec<_> = text.lines().collect();
+    for (label, size, date, folder) in [
+        (
+            "New",
+            "214 B (214 bytes)",
+            "2026-12-12 10:24:00 UTC",
+            "Work",
+        ),
+        (
+            "Existing",
+            "153 B (153 bytes)",
+            "2026-12-10 18:03:00 UTC",
+            "Backup",
+        ),
+    ] {
+        let index = rows.iter().position(|row| row.contains(label)).unwrap();
+        assert!(rows[index].contains(size) && rows[index].contains(date));
+        assert!(rows[index + 1].contains(&format!("D:/{folder}/wolf/themes/colors.lua")));
+    }
+    let mut theme = Theme::emergency_monochrome();
+    theme.dialog_warning = ratatui::style::Color::Yellow;
+    let (_, lines, _, _) = content(&state, &theme);
+    for folder in ["Work", "Backup"] {
+        assert!(lines.iter().flat_map(|line| &line.spans).any(|span| {
+            span.content == folder
+                && span.style.fg == Some(theme.dialog_warning)
+                && span.style.add_modifier.contains(Modifier::BOLD)
+        }));
+    }
+
+    let short = rendered_dialog(&state, 40, 5);
+    for detail in [
+        "colors.lua",
+        "2 / 2",
+        "[x] Apply to all",
+        "Overwrite   Skip   Cancel",
+    ] {
+        assert!(short.contains(detail), "{short}");
+    }
+    let tiny = rendered_dialog(&state, 80, 3);
+    for detail in [
+        "colors.lua",
+        "2 / 2",
+        "[x] all",
+        "Overwrite   Skip   Cancel",
+    ] {
+        assert!(tiny.contains(detail), "{tiny}");
+    }
+    let compact = rendered_dialog(&state, 19, 5);
+    assert!(
+        compact.contains("colors.lua") && compact.contains("2/2"),
+        "{compact}"
+    );
+    assert!(
+        compact.contains("[x] all") && compact.contains("O S C"),
+        "{compact}"
+    );
+
+    let command = command_line_text(&state);
+    assert!(command.contains("colors.lua  2 / 2"));
+    assert!(command.contains("D:/Work/wolf/themes/colors.lua"));
+    assert!(command.contains("D:/Backup/wolf/themes/colors.lua"));
+    assert!(command.contains("[x] Apply to [a]ll remaining conflicts"));
+}
+
+#[test]
+fn long_shared_paths_keep_the_distinguishing_folder_visible() {
+    let mut state = conflict_fixture();
+    state.mode = AppMode::Confirm;
+    let path = |folder: &str| {
+        format!(
+            "D:/{}/{}-{folder}/{}/cafe\u{301}.lua",
+            "same/".repeat(40),
+            "資料".repeat(24),
+            "common/".repeat(35)
+        )
+    };
+    let conflict = &mut state.file_conflict.as_mut().unwrap().conflicts[0];
+    conflict.source = path("Work").into();
+    conflict.destination = path("Backup").into();
+    for (width, rows) in [(40, 9), (80, 24), (120, 36)] {
+        let text = rendered_dialog(&state, width, rows);
+        for part in [
+            "cafe\u{301}.lua",
+            "-Work/",
+            "-Backup/",
+            "…",
+            "Overwrite   Skip   Cancel",
+        ] {
+            assert!(text.contains(part), "{text}");
+        }
+    }
+}
+
+#[test]
 fn constrained_dialog_keeps_choices_visible_ahead_of_long_details() {
-    for rows in [6, 10, 14] {
+    for rows in [5, 6, 10, 14] {
         let mut state = conflict_fixture();
         state.mode = AppMode::Confirm;
         state.file_conflict.as_mut().unwrap().conflicts[0].destination =
             format!("root/{}file.txt", "very-long-directory/".repeat(100)).into();
         let text = rendered_dialog(&state, 40, rows);
+        assert!(text.contains("file.txt"), "{rows}: {text}");
+        assert!(text.contains("[ ] Apply to all"), "{rows}: {text}");
         assert!(text.contains("Overwrite   Skip   Cancel"), "{rows}: {text}");
 
         let mut request = state.file_conflict.take().unwrap().request;
@@ -420,7 +534,7 @@ fn delete_confirmation_names_the_target_and_uses_warning_actions() {
 }
 
 fn content(state: &AppState, theme: &Theme) -> (&'static str, Vec<Line<'static>>, u16, DialogKind) {
-    let dialog = super::content::build(state, theme, false);
+    let dialog = super::content::build(state, theme, Some(state.terminal_size.area()));
     let lines = dialog
         .body
         .into_iter()

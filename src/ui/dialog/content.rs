@@ -1,8 +1,9 @@
+use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 
 use crate::app::AppState;
-use crate::dialogs::{DialogKind, FileConflict, FileConflictState};
+use crate::dialogs::DialogKind;
 use crate::directory_edit::DirectoryEditChange;
 use crate::file_operations::{FileOperation, FileOperationBatchRequest};
 use crate::theme::Theme;
@@ -14,11 +15,11 @@ pub(super) struct DialogContent {
     pub kind: DialogKind,
 }
 
-pub(super) fn build(state: &AppState, theme: &Theme, bracket_keys: bool) -> DialogContent {
+pub(super) fn build(state: &AppState, theme: &Theme, inner: Option<Rect>) -> DialogContent {
     let colors = theme.dialog_colors(state.dialog_kind);
     let shortcut = theme.dialog_shortcut_color(state.dialog_kind, colors.accent);
     let key = |text: &'static str| {
-        if bracket_keys {
+        if inner.is_none() {
             Span::raw(format!("[{text}]"))
         } else {
             dialog_key(text, shortcut)
@@ -28,7 +29,14 @@ pub(super) fn build(state: &AppState, theme: &Theme, bracket_keys: bool) -> Dial
     if let Some(conflict_state) = &state.file_conflict
         && let Some(conflict) = conflict_state.current()
     {
-        return conflict_content(state, conflict_state, conflict, &key);
+        return super::conflict::build(
+            conflict_state,
+            conflict,
+            state.dialog_kind,
+            colors,
+            inner,
+            &key,
+        );
     }
 
     if state.directory_edit.awaiting_confirmation {
@@ -55,60 +63,6 @@ pub(super) fn build(state: &AppState, theme: &Theme, bracket_keys: bool) -> Dial
             key("C"),
             Span::raw("ancel"),
         ])],
-        kind: state.dialog_kind,
-    }
-}
-
-fn conflict_content(
-    state: &AppState,
-    conflict_state: &FileConflictState,
-    conflict: &FileConflict,
-    key: &impl Fn(&'static str) -> Span<'static>,
-) -> DialogContent {
-    let body = vec![
-        Line::from(" File already exists"),
-        Line::from(Span::styled(
-            format!(" {}", conflict.destination.display()),
-            Style::default().add_modifier(Modifier::BOLD),
-        )),
-        Line::from(""),
-        metadata_line("New", &conflict.new_metadata),
-        metadata_line("Existing", &conflict.existing_metadata),
-        Line::from(""),
-    ];
-    let mut actions = Vec::new();
-    if conflict_state.is_batch() {
-        actions.push(Line::from(vec![
-            Span::raw(format!(
-                " [{}] Apply to ",
-                if conflict_state.apply_to_all {
-                    "x"
-                } else {
-                    " "
-                }
-            )),
-            key("a"),
-            Span::raw("ll remaining conflicts"),
-        ]));
-        actions.push(Line::from(""));
-    }
-    actions.push(Line::from(vec![
-        Span::raw(" "),
-        key("O"),
-        Span::raw("verwrite   "),
-        key("S"),
-        Span::raw("kip   "),
-        key("C"),
-        Span::raw("ancel"),
-    ]));
-
-    DialogContent {
-        title: match conflict_state.request.kind() {
-            Some(crate::file_operations::FileOperationKind::Move) => "Move conflict",
-            _ => "Copy conflict",
-        },
-        body,
-        actions,
         kind: state.dialog_kind,
     }
 }
@@ -236,14 +190,4 @@ fn dialog_key(text: &'static str, accent: ratatui::style::Color) -> Span<'static
         text,
         Style::default().fg(accent).add_modifier(Modifier::BOLD),
     )
-}
-
-fn metadata_line(label: &'static str, metadata: &crate::preview::FileMetadata) -> Line<'static> {
-    Line::from(vec![
-        Span::styled(
-            format!(" {label:<10}"),
-            Style::default().add_modifier(Modifier::BOLD),
-        ),
-        Span::raw(format!("{:<24} {}", metadata.size, metadata.modified)),
-    ])
 }

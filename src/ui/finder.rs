@@ -5,7 +5,6 @@ use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem};
-use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 use crate::app::AppState;
@@ -14,6 +13,7 @@ use crate::icons::{EntryIconKind, IconMode, resolve_for_theme};
 use crate::theme::Theme;
 use crate::workspace::PanelStyle;
 
+use super::chrome::{fit_name, visible_tail};
 use super::layout::{PreviewLayout, preview_layout as resolve_preview_layout};
 use activity::SearchActivity;
 
@@ -266,33 +266,6 @@ fn result_item<'a>(
     })
 }
 
-fn fit_name(name: &str, width: usize, directory: bool) -> Cow<'_, str> {
-    if width == 0 {
-        return Cow::Borrowed("");
-    }
-    if name.width() <= width {
-        return Cow::Borrowed(name);
-    }
-
-    let extension = name
-        .rfind('.')
-        .filter(|&dot| !directory && dot > 0 && name[dot..].width() < width)
-        .map_or("", |dot| &name[dot..]);
-    let mut remaining = width - 1 - extension.width();
-    let mut label = String::new();
-    for grapheme in name.graphemes(true) {
-        let cells = grapheme.width();
-        if cells > remaining {
-            break;
-        }
-        label.push_str(grapheme);
-        remaining -= cells;
-    }
-    label.push('…');
-    label.push_str(extension);
-    Cow::Owned(label)
-}
-
 fn fit_parent(parent: &str, width: usize) -> Cow<'_, str> {
     if parent.width() <= width {
         return Cow::Borrowed(parent);
@@ -301,17 +274,6 @@ fn fit_parent(parent: &str, width: usize) -> Cow<'_, str> {
     let tail = visible_tail(parent, width - 1);
     let suffix = tail.find('/').map_or(tail, |slash| &tail[slash..]);
     Cow::Owned(format!("…{suffix}"))
-}
-
-fn visible_tail(text: &str, mut width: usize) -> &str {
-    for (index, grapheme) in text.grapheme_indices(true).rev() {
-        let cells = grapheme.width();
-        if cells > width {
-            return &text[index + grapheme.len()..];
-        }
-        width -= cells;
-    }
-    text
 }
 
 fn draw_input(

@@ -1,5 +1,5 @@
 use ratatui::Frame;
-use ratatui::layout::Rect;
+use ratatui::layout::{Margin, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::widgets::{Block, Borders, Paragraph, Wrap};
 
@@ -7,14 +7,23 @@ use crate::app::{AppMode, AppState};
 use crate::dialogs::DialogDisplay;
 use crate::theme::Theme;
 
+mod conflict;
 mod content;
+
+const PREFERRED_WIDTH: usize = 76;
 
 pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
     if state.mode != AppMode::Confirm || state.dialog_options.display != DialogDisplay::Float {
         return;
     }
 
-    let content = content::build(state, theme, false);
+    // Conflict details can use the outer margin before giving up any text.
+    let bounds = if state.file_conflict.is_some() {
+        frame.area()
+    } else {
+        frame.area().inner(Margin::new(1, 1))
+    };
+    let content = content::build(state, theme, Some(bounds.inner(Margin::new(1, 1))));
     let preferred_width = content
         .body
         .iter()
@@ -23,7 +32,7 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
         .max()
         .unwrap_or_default()
         .saturating_add(2)
-        .max(76);
+        .max(PREFERRED_WIDTH);
     let colors = theme.dialog_colors(content.kind);
     let background = Style::default().bg(colors.background);
     let body = Paragraph::new(content.body)
@@ -32,7 +41,7 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
     let actions = Paragraph::new(content.actions)
         .style(background.fg(colors.text))
         .wrap(Wrap { trim: false });
-    let area = centered_dialog(frame.area(), preferred_width, &body, &actions);
+    let area = centered_dialog(bounds, preferred_width, &body, &actions);
     if area.is_empty() {
         return;
     }
@@ -67,7 +76,7 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
 }
 
 pub(super) fn command_line_text(state: &AppState) -> String {
-    let content = content::build(state, &Theme::emergency_monochrome(), true);
+    let content = content::build(state, &Theme::emergency_monochrome(), None);
     let lines = content
         .body
         .into_iter()
@@ -97,8 +106,6 @@ fn centered_dialog(
 
     let width = terminal
         .width
-        .saturating_sub(2)
-        .max(1)
         .min(u16::try_from(preferred_width).unwrap_or(u16::MAX));
     let inner_width = width.saturating_sub(2);
     let content_height = body
@@ -107,8 +114,6 @@ fn centered_dialog(
         .saturating_add(2);
     let height = terminal
         .height
-        .saturating_sub(2)
-        .max(1)
         .min(u16::try_from(content_height).unwrap_or(u16::MAX));
 
     Rect::new(

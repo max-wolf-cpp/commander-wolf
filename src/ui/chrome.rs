@@ -58,6 +58,44 @@ fn fit_title(title: &str, width: usize) -> Cow<'_, str> {
     Cow::Owned(shortened)
 }
 
+pub(super) fn fit_name(name: &str, width: usize, directory: bool) -> Cow<'_, str> {
+    if width == 0 {
+        return Cow::Borrowed("");
+    }
+    if name.width() <= width {
+        return Cow::Borrowed(name);
+    }
+
+    let extension = name
+        .rfind('.')
+        .filter(|&dot| !directory && dot > 0 && name[dot..].width() < width)
+        .map_or("", |dot| &name[dot..]);
+    let stem = visible_prefix(name, width - 1 - extension.width());
+    Cow::Owned(format!("{stem}…{extension}"))
+}
+
+pub(super) fn visible_prefix(text: &str, mut width: usize) -> &str {
+    for (index, grapheme) in text.grapheme_indices(true) {
+        let cells = grapheme.width();
+        if cells > width {
+            return &text[..index];
+        }
+        width -= cells;
+    }
+    text
+}
+
+pub(super) fn visible_tail(text: &str, mut width: usize) -> &str {
+    for (index, grapheme) in text.grapheme_indices(true).rev() {
+        let cells = grapheme.width();
+        if cells > width {
+            return &text[index + grapheme.len()..];
+        }
+        width -= cells;
+    }
+    text
+}
+
 pub(super) fn draw_borderless_title(
     frame: &mut Frame<'_>,
     area: Rect,
