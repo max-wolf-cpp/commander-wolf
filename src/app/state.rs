@@ -175,6 +175,28 @@ impl AppState {
         self.workspace.active().selected_entry()
     }
 
+    pub(crate) fn selection_count(&self) -> usize {
+        let panel = self.workspace.active();
+        let Some(range) = self
+            .visual_selection
+            .range(self.workspace.active_panel, panel.selected)
+        else {
+            return panel.marked.len();
+        };
+
+        // The optional parent is always first. A refresh can leave the anchor past the last row.
+        let first = usize::from(panel.entries.first().is_some_and(|entry| entry.is_parent));
+        let start = (*range.start()).max(first);
+        let end = range.end().saturating_add(1).min(panel.entries.len());
+        let visual = panel.entries.get(start..end).unwrap_or_default();
+        if panel.marked.is_empty() {
+            return visual.len();
+        }
+
+        let unmarked = visual.iter().filter(|entry| !panel.is_marked(&entry.path));
+        panel.marked.len() + unmarked.count()
+    }
+
     pub fn selected_path(&self) -> Option<&Path> {
         self.selected_entry().map(|entry| entry.path.as_path())
     }

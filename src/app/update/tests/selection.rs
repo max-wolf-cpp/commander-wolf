@@ -169,6 +169,81 @@ fn visual_selection_expands_with_motion_and_escape_keeps_the_cursor() {
 }
 
 #[test]
+fn selection_count_follows_marks_and_ranges_on_the_active_panel_only() {
+    let mut state = state();
+    let panel = state.workspace.active_mut();
+    panel.entries.insert(
+        0,
+        DirectoryEntry {
+            path: "..".into(),
+            name: "..".into(),
+            is_directory: true,
+            is_parent: true,
+            is_hidden: false,
+        },
+    );
+    panel.entries[1].is_directory = true;
+    panel.entries[2].is_hidden = true;
+    assert_eq!(state.selection_count(), 0);
+    update(&mut state, Action::ToggleMark);
+    assert_eq!(state.selection_count(), 0);
+
+    state.workspace.active_mut().selected = 2;
+    update(&mut state, Action::ToggleMark);
+    assert_eq!(state.selection_count(), 1);
+    update(&mut state, Action::VisualBegin);
+    assert_eq!(state.selection_count(), 1);
+    update(
+        &mut state,
+        Action::MoveSelection {
+            delta: -1,
+            count: 2,
+        },
+    );
+    assert_eq!(state.selection_count(), 2);
+    update(&mut state, Action::VisualCancel);
+    assert_eq!(state.selection_count(), 1);
+
+    update(&mut state, Action::ToggleActivePanel);
+    assert_eq!(state.selection_count(), 0);
+    update(&mut state, Action::ToggleMark);
+    update(&mut state, Action::MoveSelection { delta: 1, count: 1 });
+    update(&mut state, Action::ToggleMark);
+    assert_eq!(state.selection_count(), 2);
+    update(&mut state, Action::ToggleActivePanel);
+    assert_eq!(state.selection_count(), 1);
+    update(&mut state, Action::ToggleHidden);
+    assert_eq!(state.selection_count(), 0);
+}
+
+#[test]
+fn selection_count_tracks_a_visual_range_when_the_directory_shrinks() {
+    let mut state = state();
+    state.workspace.active_mut().selected = 1;
+    update(&mut state, Action::VisualBegin);
+    assert_eq!(state.selection_count(), 1);
+
+    update(
+        &mut state,
+        Action::MoveSelection {
+            delta: -1,
+            count: 1,
+        },
+    );
+    assert_eq!(state.selection_count(), 2);
+    let panel = state.workspace.active_mut();
+    panel.refresh_directory(
+        DirectorySnapshot {
+            directory: panel.directory.clone(),
+            entries: vec![panel.entries[0].clone()],
+            selected: 0,
+        },
+        0,
+    );
+    assert_eq!(state.selection_count(), 1);
+}
+
+#[test]
 fn visual_range_and_manual_marks_form_one_batch_then_leave_visual_mode() {
     let mut state = state();
     state.workspace.panel_mut(PanelId::Left).directory = PathBuf::from("left");
@@ -189,9 +264,13 @@ fn visual_range_and_manual_marks_form_one_batch_then_leave_visual_mode() {
     }
     state.workspace.active_mut().selected = 2;
     update(&mut state, Action::ToggleMark);
+    state.workspace.active_mut().selected = 1;
+    update(&mut state, Action::ToggleMark);
     state.workspace.active_mut().selected = 0;
     update(&mut state, Action::VisualBegin);
     update(&mut state, Action::MoveSelection { delta: 1, count: 1 });
+    let displayed = state.selection_count();
+    assert_eq!(displayed, 3);
 
     let Effect::PerformFileOperationBatch(request) =
         update(&mut state, Action::CopyToOther).pop().unwrap()
@@ -199,10 +278,10 @@ fn visual_range_and_manual_marks_form_one_batch_then_leave_visual_mode() {
         panic!("batch operation expected")
     };
 
-    assert_eq!(request.operations.len(), 3);
+    assert_eq!(request.operations.len(), displayed);
     assert_eq!(state.mode, AppMode::Normal);
     assert!(state.visual_selection.panel.is_none());
-    assert_eq!(state.workspace.active().marked.len(), 1);
+    assert_eq!(state.workspace.active().marked.len(), 2);
 }
 
 #[test]
