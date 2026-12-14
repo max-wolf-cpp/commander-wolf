@@ -63,6 +63,8 @@ pub(super) fn fixed_argument_values(
     arguments: &[&str],
 ) -> &'static [&'static str] {
     match (command, arguments) {
+        (BuiltinCommand::PanelSetSort, []) => &["date", "name", "reverse", "size"],
+        (BuiltinCommand::PanelSetSort, ["name" | "date" | "size"]) => &["asc", "desc"],
         (BuiltinCommand::LayoutSet, []) => &["framed", "borderless", "compact"],
         (BuiltinCommand::BorderSet, []) => &["rounded", "plain", "double", "thick", "simple"],
         (BuiltinCommand::SeparatorSet, []) => &[

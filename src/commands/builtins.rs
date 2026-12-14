@@ -34,6 +34,7 @@ pub enum BuiltinCommand {
     PanelChangeDirectory,
     PanelRefresh,
     PanelToggleHidden,
+    PanelSetSort,
 
     FileCopyToOther,
     FileCopyPath,

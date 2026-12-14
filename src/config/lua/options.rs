@@ -12,7 +12,7 @@ use crate::finder::{FinderOptions, MAX_CONFIGURED_RESULTS};
 use crate::preview::PreviewOptions;
 use crate::status_line::{ModePosition, StatusLineOptions};
 use crate::terminal_appearance::SchemePreference;
-use crate::workspace::{LineNumberMode, WorkspaceOptions};
+use crate::workspace::{LineNumberMode, SortKey, SortOrder, WorkspaceOptions};
 
 impl ConfigRuntime {
     pub fn workspace_options(&self) -> WorkspaceOptions {
@@ -93,6 +93,18 @@ fn set_option(draft: &mut ConfigDraft, name: &str, value: Value) -> mlua::Result
         }
         "session.remember_directories" => draft.remember_directories = boolean_option(name, value)?,
         "workspace.show_hidden" => draft.workspace.show_hidden = boolean_option(name, value)?,
+        "workspace.sort_by" | "workspace.sort_order" => {
+            let Value::String(value) = value else {
+                return Err(mlua::Error::runtime(format!("{name} must be a string")));
+            };
+            let value = value.to_str()?;
+            let invalid = |error: String| mlua::Error::runtime(format!("{name}: {error}"));
+            if name == "workspace.sort_by" {
+                draft.workspace.sort.by = SortKey::parse(&value).map_err(invalid)?;
+            } else {
+                draft.workspace.sort.order = SortOrder::parse(&value).map_err(invalid)?;
+            }
+        }
         "workspace.show_size" => draft.workspace.columns.size = boolean_option(name, value)?,
         "workspace.show_panel_info" => {
             draft.workspace.show_panel_info = boolean_option(name, value)?

@@ -68,6 +68,7 @@ impl Default for PanelColumns {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct WorkspaceOptions {
     pub columns: PanelColumns,
+    pub sort: super::PanelSort,
     pub show_panel_info: bool,
     pub color_file_names: bool,
     pub show_hidden: bool,
@@ -81,6 +82,7 @@ impl Default for WorkspaceOptions {
     fn default() -> Self {
         Self {
             columns: PanelColumns::default(),
+            sort: super::PanelSort::default(),
             show_panel_info: true,
             color_file_names: false,
             line_numbers: LineNumberMode::Off,

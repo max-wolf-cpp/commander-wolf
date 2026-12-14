@@ -18,7 +18,7 @@ use crate::search::SearchDirection;
 use crate::status_line::{UiPreset, UiStyle};
 use crate::terminal::TerminalSize;
 use crate::theme::{BorderStyle, SeparatorStyle};
-use crate::workspace::{PanelId, PanelStyle, SelectionMotion};
+use crate::workspace::{PanelId, PanelSort, PanelStyle, SelectionMotion};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Action {
@@ -51,6 +51,8 @@ pub enum Action {
     ChangeDirectory(String),
     RefreshPanels,
     ToggleHidden,
+    SetPanelSort(PanelSort),
+    ReversePanelSort,
 
     SearchBegin,
     SearchPushCharacter(char),

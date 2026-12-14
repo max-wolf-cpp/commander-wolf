@@ -3,14 +3,16 @@ mod directory;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::{SelectionMotion, ViewportState, apply_selection_motion};
+use super::{PanelSort, SelectionMotion, ViewportState, apply_selection_motion};
 
 pub use directory::{DirectoryEntry, DirectorySnapshot, FileAttributes};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PanelState {
     pub revision: u64,
+    pub sort: PanelSort,
     pub hide_hidden: bool,
+    // Retain the filesystem snapshot in name order for watcher comparisons.
     pub all_entries: Vec<DirectoryEntry>,
     pub directory: PathBuf,
     pub entries: Vec<DirectoryEntry>,

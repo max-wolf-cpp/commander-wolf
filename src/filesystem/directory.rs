@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 
 use crate::app::Action;
 use crate::file_operations::{PanelRefreshRequest, PanelRefreshResult};
-use crate::workspace::{DirectoryEntry, DirectorySnapshot, FileAttributes, PanelId};
+use crate::workspace::{DirectoryEntry, DirectorySnapshot, FileAttributes, PanelId, PanelSort};
 
 pub fn load_directory(
     panel: PanelId,
@@ -139,14 +139,7 @@ pub(super) fn read_entries(directory: &Path) -> Result<Vec<DirectoryEntry>, Stri
         });
     }
 
-    entries.sort_by(|left, right| {
-        right.is_directory.cmp(&left.is_directory).then_with(|| {
-            left.name
-                .to_lowercase()
-                .cmp(&right.name.to_lowercase())
-                .then_with(|| left.name.cmp(&right.name))
-        })
-    });
+    PanelSort::default().sort(&mut entries);
 
     Ok(entries)
 }

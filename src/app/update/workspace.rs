@@ -2,7 +2,7 @@ use super::playback::stop_video;
 use super::preview::prepare_selected;
 use crate::app::{Action, AppMode, AppState, Effect, Notification};
 use crate::file_operations::normalize_from;
-use crate::workspace::PanelId;
+use crate::workspace::{PanelId, PanelSort};
 
 pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
     match action {
@@ -82,6 +82,11 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 preferred: None,
             }]
         }
+        Action::SetPanelSort(sort) => set_panel_sort(state, sort),
+        Action::ReversePanelSort => {
+            let sort = state.workspace.active().sort.reversed();
+            set_panel_sort(state, sort)
+        }
         Action::ToggleHidden => {
             let mut effects = stop_video(state);
 
@@ -103,6 +108,33 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
         _ => unreachable!("dispatcher routed an unsupported action to workspace"),
     }
+}
+
+fn set_panel_sort(state: &mut AppState, sort: PanelSort) -> Vec<Effect> {
+    let panel_id = state.workspace.active_panel;
+    let scroll_offset = state.workspace.scroll_offset;
+    let panel = state.workspace.active_mut();
+    if panel.sort == sort {
+        return Vec::new();
+    }
+
+    // A contiguous visual range may become disjoint after sorting.
+    if let Some(range) = state.visual_selection.range(panel_id, panel.selected) {
+        panel.marked.extend(
+            panel
+                .entries
+                .iter()
+                .enumerate()
+                .filter(|(index, entry)| range.contains(index) && !entry.is_parent)
+                .map(|(_, entry)| entry.path.clone()),
+        );
+        state.visual_selection.clear();
+        state.mode = AppMode::Normal;
+        state.pending_keys.clear();
+    }
+    panel.set_sort(sort, scroll_offset);
+    state.search.clear_visuals_for(panel_id);
+    Vec::new()
 }
 
 pub(super) fn open_selected_directory(

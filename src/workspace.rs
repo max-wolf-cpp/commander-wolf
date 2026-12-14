@@ -1,6 +1,7 @@
 mod navigation;
 mod options;
 mod panel;
+mod sort;
 mod viewport;
 
 use crate::icons::IconMode;
@@ -8,6 +9,7 @@ use crate::icons::IconMode;
 pub use navigation::{SelectionMotion, apply_selection_motion};
 pub use options::{LineNumberMode, PanelColumns, PanelStyle, WorkspaceOptions};
 pub use panel::{DirectoryEntry, DirectorySnapshot, FileAttributes, PanelState};
+pub use sort::{PanelSort, SortKey, SortOrder};
 pub use viewport::ViewportState;
 
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
@@ -56,6 +58,7 @@ impl WorkspaceState {
             show_hidden: options.show_hidden,
             panels: std::array::from_fn(|_| PanelState {
                 hide_hidden: !options.show_hidden,
+                sort: options.sort,
                 ..PanelState::default()
             }),
             active_panel: PanelId::Left,
@@ -102,6 +105,7 @@ mod tests {
     fn panels_keep_independent_selection_and_viewports() {
         let mut workspace = WorkspaceState::new(WorkspaceOptions {
             columns: PanelColumns::default(),
+            sort: PanelSort::default(),
             show_panel_info: true,
             color_file_names: false,
             show_hidden: true,

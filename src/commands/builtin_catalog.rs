@@ -170,6 +170,11 @@ const PANEL_NAVIGATION: &[BuiltinDefinition] = &[
         BuiltinCommand::PanelToggleHidden,
         "Toggle hidden files and directories in both panels",
     ),
+    (
+        "panel.sort",
+        BuiltinCommand::PanelSetSort,
+        "Sort the active panel by name, date, or size, or reverse its order",
+    ),
 ];
 
 const FILE_OPERATIONS: &[BuiltinDefinition] = &[

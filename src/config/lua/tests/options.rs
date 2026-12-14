@@ -54,6 +54,8 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
         wolf.option.set("workspace.show_hidden", false)
         wolf.option.set("workspace.show_size", false)
         wolf.option.set("workspace.show_panel_info", false)
+        wolf.option.set("workspace.sort_by", "date")
+        wolf.option.set("workspace.sort_order", "desc")
     "#,
     )
     .unwrap();
@@ -67,6 +69,10 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
             },
             line_numbers: LineNumberMode::Absolute,
             show_panel_info: false,
+            sort: crate::workspace::PanelSort {
+                by: crate::workspace::SortKey::Date,
+                order: crate::workspace::SortOrder::Descending,
+            },
             color_file_names: false,
             show_hidden: false,
             scroll_offset: 4,
@@ -74,6 +80,36 @@ fn shipped_workspace_options_and_user_overrides_are_typed() {
             panel_style: PanelStyle::Framed,
         }
     );
+}
+
+#[test]
+fn invalid_sort_defaults_identify_the_option_and_roll_back() {
+    use crate::workspace::{PanelSort, SortKey, SortOrder};
+
+    let root = TestDirectory::new();
+    let paths = paths(&root.0);
+    fs::create_dir_all(&paths.config).unwrap();
+    for (name, value) in [
+        ("workspace.sort_by", "'type'"),
+        ("workspace.sort_order", "'reverse'"),
+        ("workspace.sort_by", "true"),
+        ("workspace.sort_order", "42"),
+    ] {
+        fs::write(
+            paths.config.join("init.lua"),
+            format!("wolf.option.set('{name}', {value})"),
+        )
+        .unwrap();
+        let runtime = ConfigRuntime::load(paths.clone(), false).unwrap();
+        assert!(runtime.load_warning.as_deref().unwrap().contains(name));
+        assert_eq!(
+            runtime.workspace_options().sort,
+            PanelSort {
+                by: SortKey::Name,
+                order: SortOrder::Ascending
+            }
+        );
+    }
 }
 
 #[test]
@@ -253,6 +289,7 @@ fn invalid_workspace_option_rolls_back_to_shipped_defaults() {
             },
             line_numbers: LineNumberMode::Relative,
             show_panel_info: true,
+            sort: Default::default(),
             color_file_names: false,
             show_hidden: true,
             scroll_offset: 10,

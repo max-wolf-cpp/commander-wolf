@@ -2,6 +2,7 @@ use super::{BuiltinCommand, CommandInvocation, display, navigation};
 use crate::app::Action;
 use crate::file_opening::Application;
 use crate::search::SearchDirection;
+use crate::workspace::{PanelSort, SortKey, SortOrder};
 
 pub(super) fn builtin_action(
     command: BuiltinCommand,
@@ -39,6 +40,7 @@ pub(super) fn builtin_action(
 
         PanelToggleActive => Action::ToggleActivePanel,
         PanelToggleHidden => Action::ToggleHidden,
+        PanelSetSort => panel_sort(invocation)?,
         PanelOpenParent => Action::OpenParent,
         PanelOpenSelected => Action::OpenSelected,
         FileOpenSelected => Action::OpenSelectedFile,
@@ -181,6 +183,20 @@ fn rename_selected(invocation: &CommandInvocation) -> Result<Action, String> {
     Ok(Action::Rename(name))
 }
 
+fn panel_sort(invocation: &CommandInvocation) -> Result<Action, String> {
+    const USAGE: &str = ":sort <name|date|size> [asc|desc] or :sort reverse";
+    let (by, order) = match invocation.arguments.as_slice() {
+        [arg] if arg == "reverse" => return Ok(Action::ReversePanelSort),
+        [by] => (by, "asc"),
+        [by, order] => (by, order.as_str()),
+        _ => return Err(USAGE.to_owned()),
+    };
+    Ok(Action::SetPanelSort(PanelSort {
+        by: SortKey::parse(by).map_err(|_| USAGE.to_owned())?,
+        order: SortOrder::parse(order).map_err(|_| USAGE.to_owned())?,
+    }))
+}
+
 fn validate_argument_policy(
     command: BuiltinCommand,
     invocation: &CommandInvocation,
@@ -189,6 +205,7 @@ fn validate_argument_policy(
         || matches!(
             command,
             BuiltinCommand::PanelChangeDirectory
+                | BuiltinCommand::PanelSetSort
                 | BuiltinCommand::FileRename
                 | BuiltinCommand::FileCreateDirectory
                 | BuiltinCommand::FileCreateFile

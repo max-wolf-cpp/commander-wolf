@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use super::PanelState;
+use super::{PanelSort, PanelState};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct FileAttributes {
@@ -46,7 +46,7 @@ impl PanelState {
 
         self.selected = selected.min(self.entries.len().saturating_sub(1));
         self.all_entries = self.entries.clone();
-        self.filter_hidden();
+        self.apply_view(self.selected_path().map(Path::to_path_buf));
 
         self.viewport.scroll = 0;
         self.viewport
@@ -63,55 +63,64 @@ impl PanelState {
 
         self.directory = snapshot.directory;
         self.entries = snapshot.entries;
-        self.marked.retain(|path| {
-            self.entries
-                .iter()
-                .any(|entry| !entry.is_parent && entry.path == *path)
-        });
-
         self.selected = snapshot.selected.min(self.entries.len().saturating_sub(1));
         self.all_entries = self.entries.clone();
-        self.filter_hidden();
+        self.apply_view(self.selected_path().map(Path::to_path_buf));
 
         self.viewport.scroll = previous_scroll;
         self.viewport
             .ensure_visible(self.selected, self.entries.len(), configured_scroll_offset);
     }
 
+    pub fn set_sort(&mut self, sort: PanelSort, scroll_offset: usize) {
+        let selected_path = self.selected_path().map(Path::to_path_buf);
+        self.sort = sort;
+        self.sort.sort(&mut self.entries);
+        self.restore_selection(selected_path.as_deref());
+        self.viewport
+            .ensure_visible(self.selected, self.entries.len(), scroll_offset);
+    }
+
     pub fn set_show_hidden(&mut self, show: bool, scroll_offset: usize) {
-        // Preserve edits to visible entries before rebuilding the filtered list.
-        if !self.hide_hidden {
+        // Keep the original, unfiltered snapshot in its filesystem order.
+        if !self.hide_hidden && self.all_entries.is_empty() {
             self.all_entries = self.entries.clone();
+            if self.sort != PanelSort::default() {
+                PanelSort::default().sort(&mut self.all_entries);
+            }
         }
 
         let selected_path = self.selected_path().map(Path::to_path_buf);
         self.hide_hidden = !show;
         self.entries = self.all_entries.clone();
 
-        self.selected = selected_path
-            .as_ref()
-            .and_then(|path| self.entries.iter().position(|entry| &entry.path == path))
-            .unwrap_or(self.selected);
-        self.filter_hidden();
+        self.apply_view(selected_path);
 
         self.viewport
             .ensure_visible(self.selected, self.entries.len(), scroll_offset);
     }
 
-    fn filter_hidden(&mut self) {
-        let selected_path = self.selected_path().map(Path::to_path_buf);
-
+    fn apply_view(&mut self, selected_path: Option<PathBuf>) {
         if self.hide_hidden {
             self.entries
                 .retain(|entry| entry.is_parent || !entry.is_hidden);
         }
 
-        self.selected = selected_path
-            .as_ref()
-            .and_then(|path| self.entries.iter().position(|entry| &entry.path == path))
-            .unwrap_or_else(|| self.selected.min(self.entries.len().saturating_sub(1)));
+        if self.sort != PanelSort::default() {
+            self.sort.sort(&mut self.entries);
+        }
+        self.restore_selection(selected_path.as_deref());
 
-        self.marked
-            .retain(|path| self.entries.iter().any(|entry| &entry.path == path));
+        self.marked.retain(|path| {
+            self.entries
+                .iter()
+                .any(|entry| !entry.is_parent && entry.path == *path)
+        });
+    }
+
+    fn restore_selection(&mut self, selected_path: Option<&Path>) {
+        self.selected = selected_path
+            .and_then(|path| self.entries.iter().position(|entry| entry.path == path))
+            .unwrap_or_else(|| self.selected.min(self.entries.len().saturating_sub(1)));
     }
 }

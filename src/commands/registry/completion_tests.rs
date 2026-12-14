@@ -48,6 +48,7 @@ fn fixed_argument_completion_uses_live_builtin_aliases_and_only_valid_positions(
         ("icons", "icons.set"),
         ("name-colors", "name_colors.set"),
         ("panel-info", "panel_info.set"),
+        ("sort", "panel.sort"),
         ("status-info", "status_info.set"),
         ("file-color-policy", "file_color_policy.set"),
     ] {
@@ -75,6 +76,15 @@ fn fixed_argument_completion_uses_live_builtin_aliases_and_only_valid_positions(
     assert_eq!(names(":icons n", &registry), ["nerd_font", "none"]);
     assert_eq!(names(":name-colors o", &registry), ["off", "on"]);
     assert_eq!(names(":panel-info o", &registry), ["off", "on"]);
+    assert_eq!(
+        names(":sort ", &registry),
+        ["date", "name", "reverse", "size"]
+    );
+    assert_eq!(names(":sort date ", &registry), ["asc", "desc"]);
+    assert_eq!(names(":sort size d", &registry), ["desc"]);
+    assert_eq!(names(":sort name a", &registry), ["asc"]);
+    assert!(names(":sort reverse ", &registry).is_empty());
+    assert!(names(":sort date desc ", &registry).is_empty());
     assert_eq!(names(":status-info o", &registry), ["off", "on"]);
     assert_eq!(
         names(":file-color-policy ", &registry),

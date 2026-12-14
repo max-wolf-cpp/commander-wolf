@@ -1,6 +1,37 @@
 use super::*;
 
 #[test]
+fn shipped_sort_command_validates_the_key_and_direction() {
+    use crate::app::Action;
+    use crate::workspace::{PanelSort, SortKey, SortOrder};
+
+    let runtime = ConfigRuntime::build(&paths(Path::new("test")), None).unwrap();
+    for (command, by, order) in [
+        (":sort name", SortKey::Name, SortOrder::Ascending),
+        (":sort date desc", SortKey::Date, SortOrder::Descending),
+        (":sort size asc", SortKey::Size, SortOrder::Ascending),
+    ] {
+        assert_eq!(
+            runtime.command_line(command).unwrap(),
+            CommandDispatch::Actions(vec![Action::SetPanelSort(PanelSort { by, order })])
+        );
+    }
+    assert_eq!(
+        runtime.command_line(":sort reverse").unwrap(),
+        CommandDispatch::Actions(vec![Action::ReversePanelSort])
+    );
+    for command in [
+        ":sort",
+        ":sort type",
+        ":sort name up",
+        ":sort reverse desc",
+        ":sort size asc extra",
+    ] {
+        assert!(runtime.command_line(command).unwrap_err().contains(":sort"));
+    }
+}
+
+#[test]
 fn shipped_archive_aliases_dispatch_and_complete() {
     use crate::app::Action;
     let runtime = ConfigRuntime::build(&paths(Path::new("test")), None).unwrap();

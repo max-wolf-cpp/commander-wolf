@@ -1,4 +1,140 @@
 use super::*;
+use crate::workspace::{PanelSort, SortKey, SortOrder};
+
+#[test]
+fn sorting_keeps_the_cursor_visible_and_preserves_marks_on_the_active_panel() {
+    let mut state = state();
+    state.workspace.set_visible_rows(1);
+    let right = state.workspace.panel(PanelId::Right).clone();
+    let mut entries = right.entries.clone();
+    entries[0].size = Some(4);
+    entries[1].size = Some(2);
+    let left = state.workspace.active_mut();
+    left.replace_directory("left".into(), entries.clone(), 0, 0);
+    left.toggle_mark(&entries[1].path);
+    let sort = PanelSort {
+        by: SortKey::Size,
+        order: SortOrder::Ascending,
+    };
+    assert!(update(&mut state, Action::SetPanelSort(sort)).is_empty());
+    let left = state.workspace.active();
+    assert_eq!(left.selected, 1);
+    assert_eq!(left.viewport.scroll, 1);
+    assert_eq!(left.selected_path(), Some(entries[0].path.as_path()));
+    assert!(left.is_marked(&entries[1].path));
+    assert_eq!(left.all_entries, entries);
+    assert_eq!(state.workspace.panel(PanelId::Right), &right);
+
+    update(&mut state, Action::ToggleActivePanel);
+    update(&mut state, Action::ReversePanelSort);
+    assert_eq!(state.workspace.active().entries[0].name, "b.png");
+    assert_eq!(
+        state.workspace.active().sort,
+        PanelSort::default().reversed()
+    );
+    update(&mut state, Action::ToggleActivePanel);
+    assert_eq!(state.workspace.active().sort, sort);
+    update(&mut state, Action::ReversePanelSort);
+    let left = state.workspace.active();
+    assert_eq!(left.selected, 0);
+    assert_eq!(left.viewport.scroll, 0);
+    assert!(left.is_marked(&entries[1].path));
+    assert_eq!(left.sort, sort.reversed());
+}
+
+#[test]
+fn sorting_converts_a_visual_range_to_marks_before_rows_move() {
+    let mut state = state();
+    let panel = state.workspace.active_mut();
+    panel.entries.push(DirectoryEntry {
+        name: "c.png".into(),
+        path: "c.png".into(),
+        size: Some(2),
+        ..Default::default()
+    });
+    panel.entries[0].size = Some(3);
+    panel.entries[1].size = Some(1);
+    update(&mut state, Action::VisualBegin);
+    update(&mut state, Action::MoveSelection { delta: 1, count: 1 });
+    update(
+        &mut state,
+        Action::SetPanelSort(PanelSort {
+            by: SortKey::Size,
+            order: SortOrder::Ascending,
+        }),
+    );
+    let panel = state.workspace.active();
+    assert_eq!(state.mode, AppMode::Normal);
+    assert_eq!(state.selection_count(), 2);
+    assert_eq!(panel.selected_entry().unwrap().name, "b.png");
+    assert!(panel.is_marked(&panel.entries[0].path));
+    assert!(!panel.is_marked(&panel.entries[1].path));
+    assert!(panel.is_marked(&panel.entries[2].path));
+}
+
+#[test]
+fn sort_survives_directory_load_hidden_toggle_and_watched_refresh() {
+    let mut state = state();
+    let mut entries = state.workspace.active().entries.clone();
+    entries[0].size = Some(1);
+    entries[1].size = Some(2);
+    entries[1].is_hidden = true;
+    let sort = PanelSort {
+        by: SortKey::Size,
+        order: SortOrder::Descending,
+    };
+    update(&mut state, Action::SetPanelSort(sort));
+    update(
+        &mut state,
+        Action::DirectoryLoaded {
+            panel: PanelId::Left,
+            directory: "left".into(),
+            entries: entries.clone(),
+            selected: 0,
+        },
+    );
+    assert_eq!(state.workspace.active().selected, 1);
+    update(&mut state, Action::ToggleHidden);
+    assert_eq!(state.workspace.active().entries, entries[..1]);
+    update(&mut state, Action::ToggleHidden);
+    let left = state.workspace.active();
+    assert_eq!(left.entries[0].name, "b.png");
+    assert_eq!(left.all_entries, entries);
+    let revision = left.revision;
+    update(&mut state, Action::ToggleMark);
+
+    for size in [1, 3] {
+        entries[0].size = Some(size);
+        let results = refresh_requests(&state, None, None).map(|request| {
+            let panel = state.workspace.panel(request.panel);
+            PanelRefreshResult {
+                result: Ok(DirectorySnapshot {
+                    directory: panel.directory.clone(),
+                    entries: if request.panel == PanelId::Left {
+                        entries.clone()
+                    } else {
+                        panel.all_entries.clone()
+                    },
+                    selected: 0,
+                }),
+                request,
+            }
+        });
+        update(
+            &mut state,
+            Action::WatchedPanelsRefreshed {
+                results: Box::new(results),
+                changed_paths: Vec::new(),
+            },
+        );
+        let left = state.workspace.active();
+        assert_eq!(left.sort, sort);
+        assert_eq!(left.revision, revision + u64::from(size == 3));
+        assert_eq!(left.selected_path(), Some(entries[0].path.as_path()));
+        assert!(left.is_marked(&entries[0].path));
+        assert_eq!(left.selected, usize::from(size == 1));
+    }
+}
 
 #[test]
 fn hidden_toggle_updates_both_panels_and_keeps_visible_targets() {

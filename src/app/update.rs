@@ -69,7 +69,9 @@ fn update_action(state: &mut AppState, action: Action) -> Vec<Effect> {
         | Action::OpenParent
         | Action::OpenSelected
         | Action::ChangeDirectory(..)
-        | Action::ToggleHidden) => workspace::update(state, action),
+        | Action::ToggleHidden
+        | Action::SetPanelSort(_)
+        | Action::ReversePanelSort) => workspace::update(state, action),
         Action::Quit => {
             state.should_quit = true;
             let mut effects = stop_video(state);

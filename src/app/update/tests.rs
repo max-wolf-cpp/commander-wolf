@@ -48,6 +48,7 @@ fn state() -> AppState {
         },
         WorkspaceOptions {
             columns: Default::default(),
+            sort: Default::default(),
             show_panel_info: true,
             color_file_names: false,
             show_hidden: true,

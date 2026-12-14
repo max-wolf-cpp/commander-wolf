@@ -245,6 +245,8 @@ wolf.option.set("workspace.show_hidden", true)
 wolf.option.set("workspace.show_size", true)
 wolf.option.set("workspace.show_modified", true)
 wolf.option.set("workspace.show_panel_info", true)
+wolf.option.set("workspace.sort_by", "name")
+wolf.option.set("workspace.sort_order", "asc")
 wolf.option.set("status.show_file_info", true)
 wolf.option.set("session.remember_directories", true)
 

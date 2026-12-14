@@ -32,6 +32,8 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `<Space>oc` | Open the active panel directory in the explicitly configured text editor |
 | `<Space>s` | Toggle the mark on the selected file or directory |
 | `<Space>h` / `:hidden` | Toggle hidden files and directories in both panels |
+| `:sort <name\|date\|size> [asc\|desc]` | Sort the active panel by name, last modification time, or file size |
+| `:sort reverse` | Reverse the active panel's current sort direction |
 | `v` | Begin contiguous visual selection at the current entry |
 | `Esc` in visual mode | Cancel the visual range while keeping the cursor and manual marks |
 | `<Space>p` | Toggle preview in place of the inactive panel |
@@ -71,6 +73,10 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 
 The panels always divide the available workspace 50/50 and retain independent directories, selections, marks, and scroll positions. Both start at the supplied path. A `●` marker identifies every manually marked file or directory; the synthetic `..` entry cannot be marked. `v` enters `VISUAL` mode and highlights the contiguous range between its fixed anchor and the moving cursor. Normal Vim motions and counts extend or shrink that range. Esc drops only the visual range and keeps the cursor and manual marks. Copy, move, and delete use the union of the visual range and manual marks, or the current entry when neither exists. Starting a copy or move returns to `NORMAL`; accepted deletion does the same, while cancelling its confirmation returns to `VISUAL`. A batch attempts every independent item, refreshes the panels once, and clears manual marks after completion. Directories sort before files, a synthetic `..` entry is shown away from a filesystem root, and the default relative line numbering reserves four columns. The built-in Mocha theme follows Catppuccin's `LineNr` and `CursorLine` treatment: ordinary numbers use Surface1, the current number uses a Green accent, and the selected row uses the Mocha cursor-line blend. Terminal resize stops playback, clears the old media region, redraws the layout, and prepares the selected preview for the new viewport.
 
+Each panel starts in alphabetical order. Use `:sort date desc` for newest first or `:sort size desc` for largest first. Omitting the direction selects ascending order (A to Z, oldest first, or smallest first). The cursor stays on the same entry and marks follow the files. Each panel keeps its order when you change directories, toggle hidden files, or refresh. Commands affect only the current session.
+
+The parent entry stays first, followed by directories and then files. Dates are compared within each group. Sorting by size keeps directories in alphabetical order. Missing values come last in their group in either direction. Equal dates and sizes use ascending name order. Set `workspace.sort_by` to `"name"`, `"date"`, or `"size"` and `workspace.sort_order` to `"asc"` or `"desc"` in `init.lua` to choose the initial order for both panels.
+
 Both file panels show size and last modification time by default. Set `workspace.show_size` or `workspace.show_modified` to `false` independently in `init.lua` to hide a column in both panels. Directories show `<DIR>` without a recursive size calculation. The parent row has no values. A dash marks unavailable data.
 
 Sizes use binary units such as `KiB`. Modification times use `DD.MM.YY HH:MM` in UTC, consistent with preview. As a panel narrows, it drops the time of day, shortens units (for example, `2.1K`) and then hides columns as needed to keep names readable. Widening the panel restores the configured columns. Directory editing shows only the editable names.
@@ -79,13 +85,13 @@ Each file panel shows details for the entry under its own cursor, even when the 
 
 The details show the exact size in bytes, modification and creation times in UTC, and four attribute positions. On Windows, `R` means read-only, `H` hidden, `S` system, and `A` archive. Other platforms use file permissions for `R` and a leading dot for `H`. A dash marks an unset flag or unavailable value. Narrow panels shorten sizes and dates or stack the timestamps. When space is too limited, the file list takes priority. Directory editing and preview use the full panel.
 
-The mode, terminal protocol, cell size, and hidden-file indicator stay together at one end of the status line. The active panel's selection count appears between the terminal and file details. In the default layout it sits just before the size, for example `4 selected · 5.2 KiB`. With file details disabled, the count stays opposite the mode. Narrow windows can show just the number.
+The mode, terminal protocol, cell size, hidden-file indicator, and active panel's sort order stay together at one end of the status line. For example, `Hidden: on · Sort: Date ↓` means the newest entries appear first. With icons disabled, `asc` and `desc` replace the arrows. The active panel's selection count appears between the sort order and file details. In the default layout it sits just before the size, for example `4 selected · 5.2 KiB`. With file details disabled, the count stays opposite the mode. Narrow windows can show just the number.
 
 The count includes each file or directory once, even when a manual mark overlaps the visual range. It excludes `..` and disappears when you clear the selection.
 
 File details follow the active panel's cursor, for example `5.2 KiB · 12.12.26 18:42 · R--A`. Sizes use at most three significant digits and binary units. The timestamp is the last modification time in UTC. As space shrinks, the status line hides attributes first, then size, then the time of day, keeping the date as long as it fits.
 
-Narrow windows omit the cell size first, then the protocol, then the hidden-file indicator as needed. Use `:status-info off` to hide only the file details or `:status-info on` to show them again. Set `wolf.option.set("status.show_file_info", false)` in `init.lua` to hide them by default. This setting is independent of `workspace.show_panel_info` and the file list columns.
+Narrow windows shorten the sort indicator to a label such as `Date ↓`. They omit the cell size first, then the protocol, then the hidden-file indicator as needed. Use `:status-info off` to hide only the file details or `:status-info on` to show them again. Set `wolf.option.set("status.show_file_info", false)` in `init.lua` to hide them by default. This setting is independent of `workspace.show_panel_info` and the file list columns.
 
 Open panel directories are watched for external changes even when the terminal is not focused. The watcher uses non-recursive native notifications where available, combines bursts over 100 ms, and reads updated listings off the UI thread. Both panels retain their selection, marks, and scroll position when possible; a panel whose directory was removed moves to the nearest existing parent. Selected-file changes also refresh its preview. A ten-second background reconciliation catches missed directory-entry events, including on filesystems that do not reliably emit notifications. Refresh application waits until directory editing, file operations, and modal views close. `:refresh` remains available for an immediate manual reload; automatic monitoring of nested directories outside the open panels is not performed.
 
@@ -307,7 +313,7 @@ This is a captured-output runner, not a terminal emulator: stdin is closed, so i
 
 In command mode, `Tab` opens a floating list of public command names with descriptions and inserts the first match. At an empty `:` it lists all commands; otherwise it matches the typed name prefix. `Tab` and `Shift+Tab` cycle forward/backward with wraparound. The list uses the current float background, border style, title and selection colors, stays above the command line, and occupies at most half the terminal height. Long lists scroll with a scrollbar; narrow terminals clip descriptions. Native preview images are temporarily hidden while the list is open and restored on dismissal.
 
-Enter submits the selected command. Typing, Backspace, or history navigation closes the list and continues editing. Esc first closes it and restores the original input; another Esc exits command mode. No match leaves the input unchanged. Fixed arguments for `:layout`, `:border`, `:separator`, `:icons`, `:name-colors`, `:panel-info`, and `:status-info` complete by prefix. `:colorscheme`, `:syntax`, `:style`, and `:theme` complete from the live component registries, including user definitions. Paths and free-form arguments do not complete. The default bindings `command.complete_next` and `command.complete_previous` can be replaced or removed using `wolf.keymap`.
+Enter submits the selected command. Typing, Backspace, or history navigation closes the list and continues editing. Esc first closes it and restores the original input; another Esc exits command mode. No match leaves the input unchanged. Fixed arguments for `:sort`, `:layout`, `:border`, `:separator`, `:icons`, `:name-colors`, `:panel-info`, and `:status-info` complete by prefix. `:colorscheme`, `:syntax`, `:style`, and `:theme` complete from the live component registries, including user definitions. Paths and free-form arguments do not complete. The default bindings `command.complete_next` and `command.complete_previous` can be replaced or removed using `wolf.keymap`.
 
 The `:file-color-policy` arguments `nearest` and `original` also complete by prefix.
 
@@ -362,6 +368,8 @@ wolf.option.set("workspace.show_hidden", true)
 wolf.option.set("workspace.show_size", true)
 wolf.option.set("workspace.show_modified", true)
 wolf.option.set("workspace.show_panel_info", true)
+wolf.option.set("workspace.sort_by", "name")
+wolf.option.set("workspace.sort_order", "asc")
 wolf.option.set("session.remember_directories", false)
 wolf.option.set("finder.show_hidden", false)
 wolf.option.set("finder.scroll_offset", 10)

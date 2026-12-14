@@ -12,7 +12,7 @@ use crate::finder::FinderMode;
 use crate::icons::IconMode;
 use crate::status_line::{ModePosition, StatusMode, UiStyle};
 use crate::theme::Theme;
-use crate::workspace::DirectoryEntry;
+use crate::workspace::{DirectoryEntry, PanelSort, SortKey, SortOrder};
 
 use super::file_info::{SizeFormat, attribute_spans, format_size};
 
@@ -106,7 +106,8 @@ fn draw_primary(
             draw_compact(frame, area, theme, mode, options.mode_position)
         }
     };
-    let line = information(state, layout.information.width, padded);
+    let sort = sort_label(state.workspace.active().sort, state.workspace.icon_mode);
+    let line = information(state, &sort, layout.information.width, padded);
     let used = usize::from(layout.mode.width + layout.separator.width) + line.width();
     frame.render_widget(line, layout.information);
     used
@@ -277,7 +278,7 @@ fn separator(icons: IconMode) -> &'static str {
     }
 }
 
-fn information(state: &AppState, width: u16, padded: bool) -> Line<'_> {
+fn information<'a>(state: &'a AppState, sort: &'a str, width: u16, padded: bool) -> Line<'a> {
     let separator = separator(state.workspace.icon_mode);
     let mut prefix = match state.status_line_options.style {
         UiStyle::Framed => separator,
@@ -287,6 +288,7 @@ fn information(state: &AppState, width: u16, padded: bool) -> Line<'_> {
     let fit = |gap| {
         terminal_fields(
             state,
+            sort,
             usize::from(width).saturating_sub(gap),
             separator.width(),
         )
@@ -294,7 +296,7 @@ fn information(state: &AppState, width: u16, padded: bool) -> Line<'_> {
     let mut fields = fit(prefix.width());
     if prefix.width() > 1 && fields[0].is_empty() {
         let compact = fit(1);
-        if !compact[0].is_empty() {
+        if !compact[0].is_empty() || (fields[2].is_empty() && !compact[2].is_empty()) {
             prefix = " ";
             fields = compact;
         }
@@ -325,27 +327,49 @@ fn information(state: &AppState, width: u16, padded: bool) -> Line<'_> {
     }
 }
 
-fn terminal_fields(state: &AppState, width: usize, gap: usize) -> [&str; 2] {
+fn sort_label(sort: PanelSort, icons: IconMode) -> String {
+    let key = match sort.by {
+        SortKey::Name => "Name",
+        SortKey::Date => "Date",
+        SortKey::Size => "Size",
+    };
+    let direction = match (icons, sort.order) {
+        (IconMode::None, SortOrder::Ascending) => "asc",
+        (IconMode::None, SortOrder::Descending) => "desc",
+        (_, SortOrder::Ascending) => "↑",
+        (_, SortOrder::Descending) => "↓",
+    };
+    format!("Sort: {key} {direction}")
+}
+
+fn terminal_fields<'a>(
+    state: &'a AppState,
+    sort: &'a str,
+    width: usize,
+    gap: usize,
+) -> [&'a str; 3] {
     let hidden = if state.workspace.show_hidden {
         "Hidden: on"
     } else {
         "Hidden: off"
     };
-    let hidden = if hidden.width() <= width { hidden } else { "" };
-    let available = if hidden.is_empty() {
-        width
-    } else {
-        width.saturating_sub(hidden.width() + gap)
-    };
-
     // The media label ends with a separate cell-size field. Keep the protocol intact.
     let full = state.protocol_label.as_str();
     let protocol = full.rsplit_once(" · ").map_or(full, |(name, _)| name);
-    let visible = [full, protocol]
-        .into_iter()
-        .find(|s| s.width() <= available)
-        .unwrap_or("");
-    [visible, hidden]
+    let compact = sort.trim_start_matches("Sort: ");
+    for (media, visibility) in [(full, hidden), (protocol, hidden), ("", hidden), ("", "")] {
+        let used = [media, visibility]
+            .into_iter()
+            .filter(|field| !field.is_empty())
+            .map(|field| field.width() + gap)
+            .sum::<usize>();
+        for label in [sort, compact] {
+            if used + label.width() <= width {
+                return [media, visibility, label];
+            }
+        }
+    }
+    ["", "", ""]
 }
 
 fn file_summary(
@@ -490,11 +514,62 @@ mod tests {
         update(&mut state, Action::SetStatusInfo(false));
         assert_eq!(
             render_status(&state, &theme, 80).trim(),
-            "NORMAL | Kitty | Hidden: on"
+            "NORMAL | Kitty | Hidden: on | Sort: Name asc"
         );
         update(&mut state, Action::SetStatusInfo(true));
         assert!(!state.workspace.show_panel_info);
         assert!(render_status(&state, &theme, 80).ends_with("- | - | ----"));
+    }
+
+    #[test]
+    fn sort_indicator_follows_the_active_panel_even_without_file_info() {
+        let mut state = with_files(2);
+        let theme = Theme::emergency_monochrome();
+        state.protocol_label = "Kitty · 12x30 px".into();
+        state.workspace.icon_mode = IconMode::Unicode;
+        update(&mut state, Action::SetStatusInfo(false));
+        update(
+            &mut state,
+            Action::SetPanelSort(PanelSort {
+                by: SortKey::Date,
+                order: SortOrder::Descending,
+            }),
+        );
+        assert_eq!(
+            render_status(&state, &theme, 100).trim(),
+            "NORMAL · Kitty · 12x30 px · Hidden: on · Sort: Date ↓"
+        );
+        update(&mut state, Action::ToggleActivePanel);
+        assert!(
+            render_status(&state, &theme, 100)
+                .trim_end()
+                .ends_with("Sort: Name ↑")
+        );
+        update(
+            &mut state,
+            Action::SetPanelSort(PanelSort {
+                by: SortKey::Size,
+                order: SortOrder::Ascending,
+            }),
+        );
+        assert!(
+            render_status(&state, &theme, 100)
+                .trim_end()
+                .ends_with("Sort: Size ↑")
+        );
+        update(&mut state, Action::ReversePanelSort);
+        state.workspace.icon_mode = IconMode::None;
+        assert!(
+            render_status(&state, &theme, 100)
+                .trim_end()
+                .ends_with("Sort: Size desc")
+        );
+        update(&mut state, Action::ToggleActivePanel);
+        assert!(
+            render_status(&state, &theme, 100)
+                .trim_end()
+                .ends_with("Sort: Date desc")
+        );
     }
 
     #[test]
@@ -522,7 +597,7 @@ mod tests {
                     }
                     for enabled in [false, true] {
                         update(&mut state, Action::SetStatusInfo(enabled));
-                        let line = render_status(&state, &theme, 116);
+                        let line = render_status(&state, &theme, 132);
                         assert!(
                             line.contains("HalfBlock TrueColor · 8x16 px estimated"),
                             "{line}"
@@ -536,6 +611,7 @@ mod tests {
                             "{line}"
                         );
                         assert_eq!(line.contains("1 selected"), selected, "{line}");
+                        assert!(line.contains(" · Sort: Name ↑"), "{line}");
                         assert_eq!(line.contains(file), enabled, "{line}");
                         if enabled {
                             match position {
@@ -563,11 +639,16 @@ mod tests {
 
         for (width, prefix) in [
             (
-                96,
-                "NORMAL · HalfBlock TrueColor · 8x16 px estimated · Hidden: on",
+                116,
+                "NORMAL · HalfBlock TrueColor · 8x16 px estimated · Hidden: on · Sort: Name ↑",
             ),
-            (76, "NORMAL · HalfBlock TrueColor · Hidden: on"),
-            (60, "NORMAL · Hidden: on"),
+            (
+                96,
+                "NORMAL · HalfBlock TrueColor · Hidden: on · Sort: Name ↑",
+            ),
+            (76, "NORMAL · Hidden: on · Sort: Name ↑"),
+            (66, "NORMAL · Hidden: on · Name ↑"),
+            (60, "NORMAL · Sort: Name ↑"),
             (45, "NORMAL"),
         ] {
             let text = render_status(&state, &theme, width);
@@ -605,7 +686,10 @@ mod tests {
                 ] {
                     let line = render_status(&state, &theme, width);
                     assert!(line.contains("NORMAL"), "{style:?} {width} {line}");
-                    let (before, after) = line.split_once("NORMAL").unwrap();
+                    let (before, after) = line
+                        .split_once("Name ↑")
+                        .or_else(|| line.split_once("NORMAL"))
+                        .unwrap();
                     let details = if position == ModePosition::Left {
                         after
                             .trim_start()
@@ -638,7 +722,7 @@ mod tests {
                 render_status(&state, &theme, 24),
                 "NORMAL 12 01.01.70 00:00"
             );
-            assert!(render_status(&state, &theme, 80).contains("12 selected"));
+            assert!(render_status(&state, &theme, 96).contains("12 selected"));
             for width in [46, 38, 33, 26, 19] {
                 let text = render_status(&state, &theme, width);
                 assert!(text.contains("12") && !text.contains("selected"), "{text}");
@@ -674,13 +758,17 @@ mod tests {
     #[test]
     fn marking_and_visual_selection_leave_terminal_and_file_columns_in_place() {
         let theme = Theme::emergency_monochrome();
-        let terminal = "Kitty · 12x30 px · Hidden: on";
         let file = "2.14 KiB · 01.01.70 00:00 · ---A";
         let column = |text: &str, field: &str| text.split_once(field).unwrap().0.width();
 
         for style in [UiStyle::Framed, UiStyle::Borderless, UiStyle::Compact] {
             for position in [ModePosition::Left, ModePosition::Right] {
                 for width in [76, 116] {
+                    let terminal = if width == 76 {
+                        "Kitty · Hidden: on · Name ↑"
+                    } else {
+                        "Kitty · 12x30 px · Hidden: on · Sort: Name ↑"
+                    };
                     let mut state = with_files(3);
                     state.status_line_options.style = style;
                     state.status_line_options.mode_position = position;
@@ -763,7 +851,10 @@ mod tests {
         state.workspace.show_hidden = true;
         let theme = Theme::emergency_monochrome();
         let original = render_status(&state, &theme, 80);
-        assert_eq!(original.trim(), "NORMAL | Kitty | Hidden: on");
+        assert_eq!(
+            original.trim(),
+            "NORMAL | Kitty | Hidden: on | Sort: Name asc"
+        );
 
         update(&mut state, Action::ToggleMark);
         let marked = render_status(&state, &theme, 80);
@@ -808,8 +899,11 @@ mod tests {
                 }
 
                 let left = position == ModePosition::Left;
-                let compact = render_status(&state, &theme, 18);
-                assert!(compact.contains("VISUAL") && compact.contains("Kitty"));
+                let compact = render_status(&state, &theme, 19);
+                assert!(
+                    compact.contains("VISUAL") && compact.contains("Name ↑"),
+                    "{compact}"
+                );
                 assert!(if left {
                     compact.ends_with("12")
                 } else {
