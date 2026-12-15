@@ -337,6 +337,8 @@ fn shipped_file_operation_aliases_and_keymaps_are_lua_owned() {
         "copy",
         "move",
         "delete",
+        "trash",
+        "delete!",
         "rename",
         "mkdir",
         "touch",
@@ -366,16 +368,27 @@ fn shipped_file_operation_aliases_and_keymaps_are_lua_owned() {
     for (code, modifiers, expected) in [
         (KeyCode::F(5), KeyModifiers::NONE, "file.copy_to_other"),
         (KeyCode::F(6), KeyModifiers::NONE, "file.move_to_other"),
-        (KeyCode::F(8), KeyModifiers::SHIFT, "file.delete"),
+        (KeyCode::F(8), KeyModifiers::NONE, "file.delete"),
+        (KeyCode::Delete, KeyModifiers::NONE, "file.delete"),
+        (
+            KeyCode::F(8),
+            KeyModifiers::SHIFT,
+            "file.delete_permanently",
+        ),
+        (
+            KeyCode::Delete,
+            KeyModifiers::SHIFT,
+            "file.delete_permanently",
+        ),
     ] {
-        let outcome = resolver.resolve(
-            &runtime.keymaps(),
-            InputContext::Normal,
-            KeyChord { code, modifiers },
-        );
-        assert!(
-            matches!(outcome, ResolveOutcome::Command(CommandInvocation { id: CommandId(id), .. }) if id == expected)
-        );
+        for context in [InputContext::Normal, InputContext::Visual] {
+            let outcome =
+                resolver.resolve(&runtime.keymaps(), context, KeyChord { code, modifiers });
+            assert!(
+                matches!(outcome, ResolveOutcome::Command(CommandInvocation { id: CommandId(id), .. }) if id == expected),
+                "{context:?} {code:?} {modifiers:?} should dispatch {expected}"
+            );
+        }
     }
     assert!(matches!(
         resolver.resolve(

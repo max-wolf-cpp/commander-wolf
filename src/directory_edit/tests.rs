@@ -73,10 +73,7 @@ fn diff_maps_renames_deletes_files_and_slash_directories() {
             ],
         )
         .unwrap();
-    assert!(matches!(
-        request.operations[0],
-        FileOperation::Delete { .. }
-    ));
+    assert!(matches!(request.operations[0], FileOperation::Trash { .. }));
     assert!(
         request
             .operations
@@ -97,9 +94,18 @@ fn diff_maps_renames_deletes_files_and_slash_directories() {
                 source: "a".into(),
                 destination: "renamed".into(),
             },
-            DirectoryEditChange::Delete { name: "dir".into() },
+            DirectoryEditChange::Trash { name: "dir".into() },
         ]
     );
+    edit.delete_to_trash = false;
+    assert!(
+        matches!(edit.changes().last(), Some(DirectoryEditChange::Delete { name }) if name == "dir")
+    );
+    let request = edit.request("protected".into(), request.refresh).unwrap();
+    assert!(matches!(
+        request.operations[0],
+        FileOperation::Delete { .. }
+    ));
 }
 
 #[test]

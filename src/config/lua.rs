@@ -7,6 +7,7 @@ use mlua::Lua;
 use crate::commands::{CommandId, CommandRegistry};
 use crate::dialogs::DialogOptions;
 use crate::file_opening::{Application, FileAssociations};
+use crate::file_operations::DeleteOptions;
 use crate::finder::FinderOptions;
 use crate::input::Keymaps;
 use crate::preview::PreviewOptions;
@@ -78,6 +79,7 @@ struct ConfigDraft {
     preview: PreviewOptions,
     status_line: StatusLineOptions,
     dialogs: DialogOptions,
+    delete_options: DeleteOptions,
     remember_directories: bool,
 
     file_associations: FileAssociations,
@@ -116,6 +118,7 @@ impl Default for ConfigDraft {
             preview: PreviewOptions::default(),
             status_line: StatusLineOptions::default(),
             dialogs: DialogOptions::default(),
+            delete_options: DeleteOptions::default(),
             remember_directories: false,
 
             file_associations: FileAssociations::default(),

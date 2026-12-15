@@ -144,6 +144,7 @@ pub enum Effect {
     },
     CancelShellCommand,
     CancelFileOperation,
+    ConfirmTrashFallback,
     CompleteCommand {
         line: String,
         backwards: bool,

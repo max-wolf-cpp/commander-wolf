@@ -13,24 +13,51 @@ fn delete_requires_explicit_confirmation_and_keeps_the_saved_source() {
     assert_eq!(state.dialog_kind, DialogKind::Warning);
     assert!(matches!(
         state.confirmation.as_ref().map(|value| value.operations.as_slice()),
-        Some([FileOperation::Delete { source }]) if source == &PathBuf::from("a.png")
+        Some([FileOperation::Trash { source }]) if source == &PathBuf::from("a.png")
     ));
 
     state.workspace.active_mut().selected = 1;
-    let effects = update(&mut state, Action::AcceptConfirmation);
+    assert!(update(&mut state, Action::ConfirmDelete).is_empty());
+    assert_eq!(state.mode, AppMode::Confirm);
+    let effects = update(&mut state, Action::ConfirmTrash);
     assert_eq!(state.mode, AppMode::Normal);
     assert!(matches!(
         effects.last(),
         Some(Effect::PerformFileOperationBatch(FileOperationBatchRequest {
             operations,
             ..
-        })) if matches!(operations.as_slice(), [FileOperation::Delete { source }] if source == &PathBuf::from("a.png"))
+        })) if matches!(operations.as_slice(), [FileOperation::Trash { source }] if source == &PathBuf::from("a.png"))
     ));
 
     update(&mut state, Action::RequestDelete);
     assert!(update(&mut state, Action::CancelConfirmation).is_empty());
     assert_eq!(state.mode, AppMode::Normal);
     assert!(state.confirmation.is_none());
+}
+
+#[test]
+fn explicit_removals_override_the_default_and_confirm_independently() {
+    let mut state = state();
+    state.delete_options.delete_to_trash = false;
+    state.delete_options.confirm_trash = false;
+    assert!(update(&mut state, Action::RequestDelete).is_empty());
+    assert_eq!(state.dialog_kind, DialogKind::Error);
+    assert!(update(&mut state, Action::AcceptConfirmation).is_empty());
+    assert!(update(&mut state, Action::ConfirmTrash).is_empty());
+    assert!(matches!(update(&mut state, Action::ConfirmDelete).last(),
+        Some(Effect::PerformFileOperationBatch(request)) if matches!(request.operations.as_slice(), [FileOperation::Delete { .. }])));
+
+    assert!(matches!(update(&mut state, Action::RequestTrash).last(),
+        Some(Effect::PerformFileOperationBatch(request)) if matches!(request.operations.as_slice(), [FileOperation::Trash { .. }])));
+    state.delete_options.delete_to_trash = true;
+    state.delete_options.confirm_trash = true;
+    state.delete_options.confirm_delete = false;
+    assert!(
+        matches!(update(&mut state, Action::RequestPermanentDelete).last(),
+        Some(Effect::PerformFileOperationBatch(request)) if matches!(request.operations.as_slice(), [FileOperation::Delete { .. }]))
+    );
+    assert!(update(&mut state, Action::RequestDelete).is_empty());
+    assert_eq!(state.dialog_kind, DialogKind::Warning);
 }
 
 #[test]
@@ -42,6 +69,8 @@ fn parent_entry_is_rejected_for_every_selected_file_operation() {
         Action::CopyToOther,
         Action::MoveToOther,
         Action::RequestDelete,
+        Action::RequestPermanentDelete,
+        Action::RequestTrash,
         Action::Rename("new".into()),
     ] {
         assert!(update(&mut state, action).is_empty());

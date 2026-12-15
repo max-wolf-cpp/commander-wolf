@@ -101,6 +101,9 @@ fn execute_planned_operation(
             protected_directory,
             observer,
         ),
+        FileOperation::Trash { source } => {
+            removal::trash_path_observed(source, protected_directory, observer)
+        }
         FileOperation::Delete { source } => delete_path_observed(source, observer),
         FileOperation::Rename {
             source,
@@ -235,6 +238,7 @@ fn batch_kind_name(kind: crate::file_operations::FileOperationKind) -> &'static 
         FileOperationKind::Copy => "Copy",
         FileOperationKind::Move => "Move",
         FileOperationKind::Delete => "Delete",
+        FileOperationKind::Trash => "Move to Trash",
         FileOperationKind::Rename => "Rename",
         FileOperationKind::CreateDirectory => "Create directory",
         FileOperationKind::CreateFile => "Create file",

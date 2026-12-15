@@ -60,6 +60,7 @@ fn update_action(state: &mut AppState, action: Action) -> Vec<Effect> {
         action @ (Action::FileOperationProgressStarted(..)
         | Action::FileOperationProgressUpdated(..)
         | Action::CancelFileOperation
+        | Action::ConfirmTrashFallback
         | Action::FileOperationCompleted { .. }
         | Action::FileOperationBatchCompleted { .. }) => file_operations::update(state, action),
         action @ (Action::Initialize
@@ -150,6 +151,10 @@ fn update_action(state: &mut AppState, action: Action) -> Vec<Effect> {
         | Action::CreateDirectory(..)
         | Action::CreateFile(..)) => file_requests::update(state, action),
         action @ (Action::RequestDelete
+        | Action::RequestTrash
+        | Action::RequestPermanentDelete
+        | Action::ConfirmTrash
+        | Action::ConfirmDelete
         | Action::AcceptConfirmation
         | Action::RejectConfirmation
         | Action::OverwriteFileConflict

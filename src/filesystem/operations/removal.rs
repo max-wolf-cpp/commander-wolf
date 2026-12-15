@@ -2,8 +2,75 @@ use std::fs;
 use std::io;
 use std::path::Path;
 
-use crate::file_operations::FileOperationOutcome;
 use crate::file_operations::progress::OperationObserver;
+use crate::file_operations::{FileOperation, FileOperationOutcome};
+
+pub(super) fn trash_path_observed(
+    source: &Path,
+    protected_directory: &Path,
+    observer: &mut dyn OperationObserver,
+) -> FileOperationOutcome {
+    if !source.is_absolute() || source.file_name().is_none() {
+        return FileOperationOutcome::failure("Trash requires an absolute path to an entry");
+    }
+    let before = match fs::symlink_metadata(source) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            return FileOperationOutcome::failure(format!(
+                "Unable to inspect '{}': {error}",
+                source.display()
+            ));
+        }
+    };
+
+    let Err(reason) = crate::filesystem::trash::move_to_trash(source) else {
+        observer.finish_file();
+        return FileOperationOutcome::success(format!("Moved '{}' to Trash", source.display()));
+    };
+
+    // The backend may have moved the item despite returning an error. Also
+    // recheck after the user answers, since the prompt can stay open indefinitely.
+    let unchanged = || fs::symlink_metadata(source).is_ok_and(|now| same_entry(&before, &now));
+    let changed = || {
+        FileOperationOutcome::changed_failure(format!(
+            "The entry at '{}' changed or disappeared. Check Trash before retrying. {reason}",
+            source.display()
+        ))
+    };
+    if !unchanged() {
+        return changed();
+    }
+    if observer.check_cancelled().is_err() || !observer.confirm_permanent_delete(&reason) {
+        return FileOperationOutcome::failure(format!(
+            "Unable to move '{}' to Trash: {reason}",
+            source.display()
+        ));
+    }
+    if !unchanged() {
+        return changed();
+    }
+    super::execute_planned_operation(
+        &FileOperation::Delete {
+            source: source.to_owned(),
+        },
+        protected_directory,
+        observer,
+    )
+}
+
+fn same_entry(before: &fs::Metadata, now: &fs::Metadata) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if (before.dev(), before.ino()) != (now.dev(), now.ino()) {
+            return false;
+        }
+    }
+    before.file_type() == now.file_type()
+        && before.len() == now.len()
+        && before.created().ok() == now.created().ok()
+        && before.modified().ok() == now.modified().ok()
+}
 
 pub(super) fn delete_path_observed(
     source: &Path,

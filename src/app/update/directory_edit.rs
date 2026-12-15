@@ -80,6 +80,7 @@ fn begin_directory_edit(state: &mut AppState) -> Vec<Effect> {
         &panel_state.entries,
         panel_state.selected,
     );
+    state.directory_edit.delete_to_trash = state.delete_options.delete_to_trash;
     let rows = crate::ui::panel_rows(state, state.terminal_size);
     state.directory_edit.set_visible_rows(rows.editor);
     state.mode = AppMode::Insert;

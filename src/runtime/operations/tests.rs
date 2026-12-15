@@ -43,7 +43,7 @@ fn runtime_delivers_progress_rejects_reentry_and_joins_one_result() {
     let mut runtime = OperationsRuntime::default();
     let (sent, ready) = mpsc::channel();
     let (release, gate) = mpsc::channel();
-    let started = runtime.start_with(job(&root.0), move |_, _, notify| {
+    let started = runtime.start_with(job(&root.0), move |_, _, notify, _| {
         let mut progress = OperationProgress::new(FileOperationKind::CreateFile);
         progress.total_done = 7;
         notify(progress);
@@ -73,11 +73,42 @@ fn runtime_delivers_progress_rejects_reentry_and_joins_one_result() {
 }
 
 #[test]
+fn trash_prompt_is_released_on_approval_cancellation_or_shutdown() {
+    let root = TempDirectory::new();
+    for decision in [Some(true), Some(false), None] {
+        let mut runtime = OperationsRuntime::default();
+        let (sent, ready) = mpsc::channel();
+        let (answered, result) = mpsc::channel();
+        runtime.start_with(job(&root.0), move |_, _, notify, ask| {
+            let mut progress = OperationProgress::new(FileOperationKind::Trash);
+            progress.trash_error = Some("unavailable".into());
+            notify(progress);
+            sent.send(()).unwrap();
+            answered.send(ask()).unwrap();
+            FileOperationOutcome::failure("test finished")
+        });
+        ready.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(
+            matches!(runtime.poll().as_slice(), [Action::FileOperationProgressUpdated(progress)] if progress.trash_error.is_some())
+        );
+        match decision {
+            Some(true) => runtime.confirm_delete(),
+            Some(false) => runtime.cancel(),
+            None => drop(runtime),
+        }
+        assert_eq!(
+            result.recv_timeout(Duration::from_secs(5)).unwrap(),
+            decision == Some(true)
+        );
+    }
+}
+
+#[test]
 fn cancellation_before_execution_and_drop_during_execution_join_workers() {
     let root = TempDirectory::new();
     let mut runtime = OperationsRuntime::default();
     let (release, gate) = mpsc::channel();
-    runtime.start_with(job(&root.0), move |job, cancel, notify| {
+    runtime.start_with(job(&root.0), move |job, cancel, notify, _| {
         gate.recv_timeout(Duration::from_secs(5)).unwrap();
         crate::filesystem::execute_batch_with_progress(&job.batch(), cancel, notify)
     });
@@ -90,7 +121,7 @@ fn cancellation_before_execution_and_drop_during_execution_join_workers() {
 
     let (entered, ready) = mpsc::channel();
     let (exited, done) = mpsc::channel();
-    runtime.start_with(job(&root.0), move |_, cancel, _| {
+    runtime.start_with(job(&root.0), move |_, cancel, _, _| {
         entered.send(()).unwrap();
         let deadline = Instant::now() + Duration::from_secs(5);
         while !cancel.load(Ordering::Relaxed) {
@@ -111,7 +142,7 @@ fn cancellation_before_execution_and_drop_during_execution_join_workers() {
 fn panic_and_disconnected_worker_produce_one_partial_failure() {
     let root = TempDirectory::new();
     let mut runtime = OperationsRuntime::default();
-    runtime.start_with(job(&root.0), |_, _, _| panic!("controlled worker panic"));
+    runtime.start_with(job(&root.0), |_, _, _, _| panic!("controlled worker panic"));
     let actions = finish(&mut runtime);
     assert!(
         matches!(actions.as_slice(), [Action::FileOperationCompleted { outcome, .. }] if outcome.status == OperationStatus::Partial && outcome.filesystem_changed)
@@ -121,6 +152,7 @@ fn panic_and_disconnected_worker_produce_one_partial_failure() {
     drop(sender);
     runtime.running = Some(Running {
         cancel: Arc::new(AtomicBool::new(false)),
+        decision: mpsc::channel().0,
         progress: Arc::new(Mutex::new(None)),
         result,
         handle: thread::spawn(|| {}),

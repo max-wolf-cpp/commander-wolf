@@ -224,6 +224,43 @@ fn closing_rename_and_failed_progress_restores_media_and_shell_refreshes() {
 }
 
 #[test]
+fn a_trash_failure_accepts_only_one_decision_even_during_directory_edit() {
+    use crate::file_operations::progress::OperationProgress;
+    let mut state = state();
+    state.directory_edit.active = true;
+    state.delete_options.confirm_delete = false;
+    let mut progress = OperationProgress::new(FileOperationKind::Trash);
+    update(
+        &mut state,
+        Action::FileOperationProgressStarted(progress.clone()),
+    );
+    assert!(update(&mut state, Action::ConfirmTrashFallback).is_empty());
+    progress.trash_error = Some("unavailable".into());
+    update(
+        &mut state,
+        Action::FileOperationProgressUpdated(progress.clone()),
+    );
+    assert!(update(&mut state, Action::ConfirmDelete).is_empty());
+    assert_eq!(
+        update(&mut state, Action::ConfirmTrashFallback),
+        [Effect::ConfirmTrashFallback]
+    );
+    assert!(update(&mut state, Action::ConfirmTrashFallback).is_empty());
+
+    update(
+        &mut state,
+        Action::FileOperationProgressUpdated(progress.clone()),
+    );
+    assert_eq!(
+        update(&mut state, Action::CancelFileOperation),
+        [Effect::CancelFileOperation]
+    );
+    update(&mut state, Action::FileOperationProgressUpdated(progress));
+    assert!(update(&mut state, Action::ConfirmTrashFallback).is_empty());
+    assert!(state.operation_progress.unwrap().trash_error.is_none());
+}
+
+#[test]
 fn directory_edit_allows_progress_and_cancellation_while_blocking_edit_input() {
     use crate::file_operations::progress::OperationProgress;
 

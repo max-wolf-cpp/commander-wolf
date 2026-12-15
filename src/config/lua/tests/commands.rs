@@ -1,13 +1,16 @@
 use super::*;
 
 #[test]
-fn root_and_sync_aliases_complete_and_reject_arguments() {
+fn navigation_and_removal_aliases_complete_and_reject_arguments() {
     use crate::app::Action;
 
     let runtime = ConfigRuntime::build(&paths(Path::new("test")), None).unwrap();
     for (prefix, name, action) in [
         (":ro", "root", Action::OpenRoot),
         (":sy", "sync", Action::SyncPanels),
+        (":del", "delete", Action::RequestDelete),
+        (":del", "delete!", Action::RequestPermanentDelete),
+        (":tra", "trash", Action::RequestTrash),
     ] {
         let command = format!(":{name}");
         assert_eq!(

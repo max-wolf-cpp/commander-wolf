@@ -206,6 +206,7 @@ fn startup_state(
     state.syntax_enabled = config.syntax_enabled();
     state.status_line_options = config.status_line_options();
     state.dialog_options = config.dialog_options();
+    state.delete_options = config.delete_options();
     state.file_associations = config.file_associations();
 
     let rows = crate::ui::panel_rows(&state, terminal_size);

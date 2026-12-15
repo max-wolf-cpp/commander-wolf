@@ -43,6 +43,8 @@ pub enum BuiltinCommand {
     FileCopyName,
     FileMoveToOther,
     FileDelete,
+    FileTrash,
+    FileDeletePermanently,
     FileToggleMark,
     VisualBegin,
     VisualCancel,
@@ -56,6 +58,8 @@ pub enum BuiltinCommand {
     ArchiveExtractToOther,
 
     ConfirmationAccept,
+    ConfirmationTrash,
+    ConfirmationDelete,
     ConfirmationReject,
     ConfirmationOverwrite,
     ConfirmationSkip,

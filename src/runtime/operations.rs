@@ -22,6 +22,7 @@ pub(super) struct OperationsRuntime {
 
 struct Running {
     cancel: Arc<AtomicBool>,
+    decision: mpsc::Sender<bool>,
     progress: Arc<Mutex<Option<OperationProgress>>>,
     result: mpsc::Receiver<Action>,
     handle: JoinHandle<()>,
@@ -30,11 +31,19 @@ struct Running {
 
 impl OperationsRuntime {
     pub fn start(&mut self, job: OperationJob) -> Vec<Action> {
-        self.start_with(job, |job, cancel, notify| match job {
-            OperationJob::Edit(request) => {
-                crate::filesystem::edit::execute_with_progress(request, cancel, notify)
-            }
-            _ => crate::filesystem::execute_batch_with_progress(&job.batch(), cancel, notify),
+        self.start_with(job, |job, cancel, notify, confirm_delete| match job {
+            OperationJob::Edit(request) => crate::filesystem::edit::execute_interactive(
+                request,
+                cancel,
+                notify,
+                confirm_delete,
+            ),
+            _ => crate::filesystem::execute_batch_interactive(
+                &job.batch(),
+                cancel,
+                notify,
+                confirm_delete,
+            ),
         })
     }
 
@@ -45,6 +54,7 @@ impl OperationsRuntime {
             &OperationJob,
             &AtomicBool,
             &mut dyn FnMut(OperationProgress),
+            &mut dyn FnMut() -> bool,
         ) -> FileOperationOutcome
         + Send
         + 'static,
@@ -67,6 +77,7 @@ impl OperationsRuntime {
         let worker_cancel = Arc::clone(&cancel);
         let worker_progress = Arc::clone(&progress);
         let (sender, result) = mpsc::channel();
+        let (decision, answer) = mpsc::channel();
         let worker_job = job.clone();
         let handle = thread::Builder::new()
             .name("file-operation".into())
@@ -78,7 +89,8 @@ impl OperationsRuntime {
                             .unwrap_or_else(|poisoned| poisoned.into_inner());
                         *latest = Some(update);
                     };
-                    worker(&worker_job, &worker_cancel, &mut notify)
+                    let mut confirm_delete = || answer.recv().unwrap_or(false);
+                    worker(&worker_job, &worker_cancel, &mut notify, &mut confirm_delete)
                 };
                 let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(execute))
                     .unwrap_or_else(|_| FileOperationOutcome::changed_failure(
@@ -91,6 +103,7 @@ impl OperationsRuntime {
             Ok(handle) => {
                 self.running = Some(Running {
                     cancel,
+                    decision,
                     progress,
                     result,
                     handle,
@@ -109,6 +122,13 @@ impl OperationsRuntime {
     pub fn cancel(&self) {
         if let Some(running) = &self.running {
             running.cancel.store(true, Ordering::Relaxed);
+            let _ = running.decision.send(false);
+        }
+    }
+
+    pub fn confirm_delete(&self) {
+        if let Some(running) = &self.running {
+            let _ = running.decision.send(true);
         }
     }
 
@@ -183,6 +203,7 @@ impl Drop for OperationsRuntime {
     fn drop(&mut self) {
         if let Some(running) = self.running.take() {
             running.cancel.store(true, Ordering::Relaxed);
+            drop(running.decision);
             let _ = running.handle.join();
         }
     }

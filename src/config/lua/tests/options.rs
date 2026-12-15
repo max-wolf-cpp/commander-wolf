@@ -41,6 +41,36 @@ fn session_memory_is_opt_in_and_clean_ignores_the_user_setting() {
 }
 
 #[test]
+fn trash_and_permanent_delete_options_are_independent_booleans() {
+    let root = TestDirectory::new();
+    let paths = paths(&root.0);
+    fs::create_dir_all(&paths.config).unwrap();
+    let default = ConfigRuntime::load(paths.clone(), false)
+        .unwrap()
+        .delete_options();
+    assert!(default.delete_to_trash && default.confirm_trash && default.confirm_delete);
+    let init = paths.config.join("init.lua");
+    for name in [
+        "files.delete_to_trash",
+        "files.confirm_trash",
+        "files.confirm_delete",
+    ] {
+        fs::write(&init, format!("wolf.option.set('{name}', false)")).unwrap();
+        let options = ConfigRuntime::load(paths.clone(), false)
+            .unwrap()
+            .delete_options();
+        assert_eq!(options.delete_to_trash, name != "files.delete_to_trash");
+        assert_eq!(options.confirm_trash, name != "files.confirm_trash");
+        assert_eq!(options.confirm_delete, name != "files.confirm_delete");
+
+        fs::write(&init, format!("wolf.option.set('{name}', 'false')")).unwrap();
+        let runtime = ConfigRuntime::load(paths.clone(), false).unwrap();
+        assert!(runtime.load_warning.as_deref().unwrap().contains(name));
+        assert_eq!(runtime.delete_options(), default);
+    }
+}
+
+#[test]
 fn shipped_workspace_options_and_user_overrides_are_typed() {
     let root = TestDirectory::new();
     let paths = paths(&root.0);

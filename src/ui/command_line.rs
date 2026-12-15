@@ -215,7 +215,7 @@ mod tests {
                 assert!(!row.contains("old error"));
                 assert!(!row.contains("gg"));
                 if width > 1 {
-                    assert!(row.trim_end().ends_with("[D]elete   [C]ancel"));
+                    assert!(row.trim_end().ends_with("[T]rash   [C]ancel"));
                 }
                 let column = Line::from(prompt).width().min(usize::from(width - 1)) as u16;
                 assert!(terminal.backend().cursor_visible());

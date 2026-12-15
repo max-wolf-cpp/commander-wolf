@@ -11,9 +11,11 @@ mod operation_progress;
 mod operations;
 mod rename;
 pub mod text_preview;
+mod trash;
 pub mod tree;
 
 pub use directory::{load_directory, load_snapshot, refresh_panels, reveal_finder_result};
+pub(crate) use operation_progress::execute_batch_interactive;
 pub use operation_progress::execute_batch_with_progress;
 pub(crate) use operations::plan_directory_merge;
 pub use operations::{execute_batch, execute_operation};

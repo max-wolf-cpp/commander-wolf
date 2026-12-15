@@ -11,6 +11,7 @@ pub(super) fn action_allowed(state: &AppState, action: &Action) -> bool {
         && !matches!(
             action,
             Action::FileOperationProgressUpdated(_)
+                | Action::ConfirmTrashFallback
                 | Action::CancelFileOperation
                 | Action::FileOperationCompleted { .. }
                 | Action::FileOperationBatchCompleted { .. }
@@ -114,6 +115,7 @@ fn edit_action_allowed(action: &Action) -> bool {
         Action::Quit
             | Action::FileOperationProgressStarted(_)
             | Action::FileOperationProgressUpdated(_)
+            | Action::ConfirmTrashFallback
             | Action::CancelFileOperation
             | Action::Resize { .. }
             | Action::EditInsertCharacter(_)

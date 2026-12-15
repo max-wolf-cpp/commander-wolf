@@ -132,25 +132,105 @@ fn floating_directory_edit_shortcuts_are_fixed_and_case_insensitive() {
 }
 
 #[test]
+fn trash_failure_needs_an_explicit_press_and_consumes_normal_keys() {
+    use crate::file_operations::{FileOperationKind, progress::OperationProgress};
+    use crossterm::event::KeyEventKind;
+    let config = test_config();
+    let mut state = test_state(&config);
+    let mut progress = OperationProgress::new(FileOperationKind::Trash);
+    progress.trash_error = Some("unavailable".into());
+    state.operation_progress = Some(progress);
+    let mut resolver = KeyResolver::default();
+    for (code, modifiers, kind, expected) in [
+        (
+            KeyCode::Char('t'),
+            KeyModifiers::NONE,
+            KeyEventKind::Press,
+            None,
+        ),
+        (
+            KeyCode::Char('y'),
+            KeyModifiers::NONE,
+            KeyEventKind::Press,
+            None,
+        ),
+        (
+            KeyCode::Enter,
+            KeyModifiers::NONE,
+            KeyEventKind::Press,
+            None,
+        ),
+        (
+            KeyCode::Char('d'),
+            KeyModifiers::NONE,
+            KeyEventKind::Repeat,
+            None,
+        ),
+        (
+            KeyCode::Char('d'),
+            KeyModifiers::CONTROL,
+            KeyEventKind::Press,
+            None,
+        ),
+        (
+            KeyCode::Char('D'),
+            KeyModifiers::SHIFT,
+            KeyEventKind::Press,
+            Some(Action::ConfirmTrashFallback),
+        ),
+        (
+            KeyCode::Char('c'),
+            KeyModifiers::NONE,
+            KeyEventKind::Press,
+            Some(Action::CancelFileOperation),
+        ),
+        (
+            KeyCode::Esc,
+            KeyModifiers::NONE,
+            KeyEventKind::Press,
+            Some(Action::CancelFileOperation),
+        ),
+    ] {
+        let mut actions = VecDeque::new();
+        let key = KeyEvent::new_with_kind(code, modifiers, kind);
+        handle_event(
+            AppEvent::Input(InputEvent::Key(key)),
+            &state,
+            &config,
+            &mut resolver,
+            &mut actions,
+        );
+        assert_eq!(actions.pop_front(), expected);
+        assert!(actions.is_empty());
+    }
+}
+
+#[test]
 fn floating_delete_shortcuts_are_fixed_and_case_insensitive() {
     let key =
         |character| crossterm::event::KeyEvent::new(KeyCode::Char(character), KeyModifiers::NONE);
     assert_eq!(
-        delete_float_action(key('D')),
-        Some(Action::AcceptConfirmation)
+        delete_float_action(key('D'), false),
+        Some(Action::ConfirmDelete)
     );
     assert_eq!(
-        delete_float_action(key('c')),
+        delete_float_action(key('c'), false),
         Some(Action::CancelConfirmation)
     );
     assert_eq!(
-        delete_float_action(crossterm::event::KeyEvent::new(
-            KeyCode::Esc,
-            KeyModifiers::NONE,
-        )),
+        delete_float_action(
+            crossterm::event::KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE,),
+            true
+        ),
         Some(Action::CancelConfirmation)
     );
-    assert_eq!(delete_float_action(key('y')), None);
+    assert_eq!(delete_float_action(key('y'), false), None);
+    assert_eq!(delete_float_action(key('d'), true), None);
+    assert_eq!(delete_float_action(key('t'), false), None);
+    assert_eq!(
+        delete_float_action(key('T'), true),
+        Some(Action::ConfirmTrash)
+    );
 }
 
 #[test]

@@ -39,6 +39,7 @@ impl EditLine {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryEditState {
     pub active: bool,
+    pub delete_to_trash: bool,
     pub awaiting_confirmation: bool,
     pub panel: PanelId,
     pub directory: PathBuf,
@@ -53,6 +54,7 @@ impl Default for DirectoryEditState {
     fn default() -> Self {
         Self {
             active: false,
+            delete_to_trash: true,
             awaiting_confirmation: false,
             panel: PanelId::Left,
             directory: PathBuf::new(),

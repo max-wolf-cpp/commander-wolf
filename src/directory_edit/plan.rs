@@ -16,6 +16,7 @@ pub enum DirectoryEditChange {
     Create { name: String },
     Rename { source: String, destination: String },
     Delete { name: String },
+    Trash { name: String },
 }
 
 impl DirectoryEditState {
@@ -56,8 +57,13 @@ impl DirectoryEditState {
             .originals
             .iter()
             .filter(|original| !retained.contains(&original.path))
-            .map(|original| FileOperation::Delete {
-                source: original.path.clone(),
+            .map(|original| {
+                let source = original.path.clone();
+                if self.delete_to_trash {
+                    FileOperation::Trash { source }
+                } else {
+                    FileOperation::Delete { source }
+                }
             })
             .collect::<Vec<_>>();
         deletes.extend(operations);
@@ -98,14 +104,19 @@ impl DirectoryEditState {
             self.originals
                 .iter()
                 .filter(|original| !retained.contains(&original.path))
-                .map(|original| DirectoryEditChange::Delete {
-                    name: original.name.clone(),
+                .map(|original| {
+                    let name = original.name.clone();
+                    if self.delete_to_trash {
+                        DirectoryEditChange::Trash { name }
+                    } else {
+                        DirectoryEditChange::Delete { name }
+                    }
                 }),
         );
         changes.sort_by_key(|change| match change {
             DirectoryEditChange::Create { .. } => 0,
             DirectoryEditChange::Rename { .. } => 1,
-            DirectoryEditChange::Delete { .. } => 2,
+            DirectoryEditChange::Delete { .. } | DirectoryEditChange::Trash { .. } => 2,
         });
 
         changes

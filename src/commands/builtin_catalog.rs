@@ -221,6 +221,16 @@ const FILE_OPERATIONS: &[BuiltinDefinition] = &[
     (
         "file.delete",
         BuiltinCommand::FileDelete,
+        "Remove the selection using the configured deletion method",
+    ),
+    (
+        "file.trash",
+        BuiltinCommand::FileTrash,
+        "Move the selection to the system trash",
+    ),
+    (
+        "file.delete_permanently",
+        BuiltinCommand::FileDeletePermanently,
         "Request permanent deletion of marked entries or the selected entry",
     ),
     (
@@ -279,6 +289,16 @@ const ARCHIVES: &[BuiltinDefinition] = &[
 ];
 
 const CONFIRMATION: &[BuiltinDefinition] = &[
+    (
+        "confirmation.trash",
+        BuiltinCommand::ConfirmationTrash,
+        "Confirm moving to Trash",
+    ),
+    (
+        "confirmation.delete",
+        BuiltinCommand::ConfirmationDelete,
+        "Confirm permanent deletion",
+    ),
     (
         "confirmation.accept",
         BuiltinCommand::ConfirmationAccept,

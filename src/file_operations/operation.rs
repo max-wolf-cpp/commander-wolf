@@ -4,9 +4,27 @@ use super::PanelRefreshRequest;
 use crate::workspace::PanelId;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DeleteOptions {
+    pub delete_to_trash: bool,
+    pub confirm_trash: bool,
+    pub confirm_delete: bool,
+}
+
+impl Default for DeleteOptions {
+    fn default() -> Self {
+        Self {
+            delete_to_trash: true,
+            confirm_trash: true,
+            confirm_delete: true,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum FileOperationKind {
     Copy,
     Move,
+    Trash,
     Delete,
     Rename,
     CreateDirectory,
@@ -38,6 +56,9 @@ pub enum FileOperation {
         destination: PathBuf,
         transfer: DirectoryTransfer,
         entries: Vec<FileOperation>,
+    },
+    Trash {
+        source: PathBuf,
     },
     Delete {
         source: PathBuf,
@@ -71,6 +92,7 @@ impl FileOperation {
                 DirectoryTransfer::Copy => FileOperationKind::Copy,
                 DirectoryTransfer::Move => FileOperationKind::Move,
             },
+            Self::Trash { .. } => FileOperationKind::Trash,
             Self::Delete { .. } => FileOperationKind::Delete,
             Self::Rename { .. } => FileOperationKind::Rename,
             Self::CreateDirectory { .. } => FileOperationKind::CreateDirectory,
@@ -85,6 +107,7 @@ impl FileOperation {
             Self::Copy { source, .. }
             | Self::Move { source, .. }
             | Self::MergeDirectory { source, .. }
+            | Self::Trash { source }
             | Self::Delete { source }
             | Self::Rename { source, .. }
             | Self::ExtractArchive { source, .. } => Some(source),
@@ -143,11 +166,13 @@ impl FileOperationBatchRequest {
     }
 
     pub fn is_delete_confirmation(&self) -> bool {
-        !self.operations.is_empty()
-            && self
-                .operations
-                .iter()
-                .all(|operation| matches!(operation, FileOperation::Delete { .. }))
+        matches!(
+            self.kind(),
+            Some(FileOperationKind::Delete | FileOperationKind::Trash)
+        ) && self
+            .operations
+            .iter()
+            .all(|operation| Some(operation.kind()) == self.kind())
     }
 }
 

@@ -95,7 +95,8 @@ fn confirmation_context_blocks_normal_mappings_and_accepts_only_confirm_keys() {
     assert!(!actions.contains(&Action::SubmitCommand));
 
     for (characters, expected) in [
-        ("dD", Action::AcceptConfirmation),
+        ("dD", Action::ConfirmDelete),
+        ("tT", Action::ConfirmTrash),
         ("cC", Action::CancelConfirmation),
         ("aA", Action::ToggleFileConflictApplyToAll),
         ("oO", Action::OverwriteFileConflict),

@@ -181,6 +181,9 @@ fn rejects_self_descendants_and_protects_the_other_panel_directory() {
             destination: root.0.join("moved"),
             overwrite: false,
         },
+        FileOperation::Trash {
+            source: source.clone(),
+        },
         FileOperation::Delete {
             source: source.clone(),
         },

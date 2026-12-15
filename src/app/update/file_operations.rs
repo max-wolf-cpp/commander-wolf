@@ -23,15 +23,29 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         Action::FileOperationProgressUpdated(mut progress) => {
             if let Some(current) = &state.operation_progress {
                 progress.cancelling = current.cancelling;
+                if current.cancelling {
+                    progress.trash_error = None;
+                }
                 state.operation_progress = Some(progress);
             }
             Vec::new()
+        }
+        Action::ConfirmTrashFallback => {
+            if let Some(progress) = &mut state.operation_progress
+                && !progress.cancelling
+                && progress.trash_error.take().is_some()
+            {
+                vec![Effect::ConfirmTrashFallback]
+            } else {
+                Vec::new()
+            }
         }
         Action::CancelFileOperation => {
             if let Some(progress) = &mut state.operation_progress
                 && !progress.cancelling
             {
                 progress.cancelling = true;
+                progress.trash_error = None;
                 vec![Effect::CancelFileOperation]
             } else {
                 Vec::new()
@@ -116,7 +130,10 @@ pub(super) fn begin_batch_operation(
 pub(super) fn is_destructive(kind: FileOperationKind) -> bool {
     matches!(
         kind,
-        FileOperationKind::Move | FileOperationKind::Delete | FileOperationKind::Rename
+        FileOperationKind::Move
+            | FileOperationKind::Trash
+            | FileOperationKind::Delete
+            | FileOperationKind::Rename
     )
 }
 

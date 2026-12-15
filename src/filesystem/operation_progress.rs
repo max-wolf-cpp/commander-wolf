@@ -11,6 +11,7 @@ use crate::file_operations::{
 struct Reporter<'a> {
     cancel: &'a AtomicBool,
     notify: &'a mut dyn FnMut(OperationProgress),
+    confirm_delete: &'a mut dyn FnMut() -> bool,
     progress: OperationProgress,
     root_limit: u64,
     operation_start: u64,
@@ -20,6 +21,7 @@ struct Reporter<'a> {
 #[derive(Default)]
 struct SequenceResults {
     succeeded: usize,
+    deleted_permanently: usize,
     changed: bool,
     errors: Vec<String>,
     last_outcome: Option<FileOperationOutcome>,
@@ -29,6 +31,15 @@ pub fn execute_batch_with_progress(
     request: &FileOperationBatchRequest,
     cancel: &AtomicBool,
     notify: &mut dyn FnMut(OperationProgress),
+) -> FileOperationOutcome {
+    execute_batch_interactive(request, cancel, notify, &mut || false)
+}
+
+pub(crate) fn execute_batch_interactive(
+    request: &FileOperationBatchRequest,
+    cancel: &AtomicBool,
+    notify: &mut dyn FnMut(OperationProgress),
+    confirm_delete: &mut dyn FnMut() -> bool,
 ) -> FileOperationOutcome {
     let Some(kind) = request.kind() else {
         return FileOperationOutcome::failure("File operation batch is empty");
@@ -44,13 +55,14 @@ pub fn execute_batch_with_progress(
         );
     }
 
-    execute_sequence_with_progress(request, cancel, notify, false)
+    execute_sequence_with_progress(request, cancel, notify, confirm_delete, false)
 }
 
 pub(super) fn execute_sequence_with_progress(
     request: &FileOperationBatchRequest,
     cancel: &AtomicBool,
     notify: &mut dyn FnMut(OperationProgress),
+    confirm_delete: &mut dyn FnMut() -> bool,
     stop_on_failure: bool,
 ) -> FileOperationOutcome {
     let Some(kind) = request.kind() else {
@@ -60,6 +72,7 @@ pub(super) fn execute_sequence_with_progress(
     let mut reporter = Reporter {
         cancel,
         notify,
+        confirm_delete,
         progress: OperationProgress::new(kind),
         root_limit: u64::MAX,
         operation_start: 0,
@@ -87,6 +100,12 @@ pub(super) fn execute_sequence_with_progress(
             &mut reporter,
         );
 
+        if operation.kind() == FileOperationKind::Trash
+            && reporter.progress.kind == FileOperationKind::Delete
+            && outcome.status == OperationStatus::Success
+        {
+            results.deleted_permanently += 1;
+        }
         results.record(outcome);
         if stop_on_failure && !results.errors.is_empty() {
             break;
@@ -148,6 +167,18 @@ impl SequenceResults {
         }
 
         if self.errors.is_empty() {
+            if kind == FileOperationKind::Trash {
+                let deleted = self.deleted_permanently;
+                if deleted == 0 {
+                    return FileOperationOutcome::success(format!(
+                        "Moved {succeeded} entries to Trash"
+                    ));
+                }
+                return FileOperationOutcome::success(format!(
+                    "Moved {} to Trash, deleted {deleted} permanently",
+                    succeeded - deleted
+                ));
+            }
             return FileOperationOutcome::success(format!(
                 "Applied {succeeded} {kind:?} operation(s)"
             ));
@@ -193,9 +224,13 @@ impl Reporter<'_> {
         self.progress.phase = "Scanning".into();
         let mut weights = Vec::with_capacity(operations.len());
         for operation in operations {
-            let weight = operation
-                .source()
-                .map_or(Ok(1), |path| scan(path, operation.kind(), self));
+            // The OS moves a directory to Trash as one entry.
+            let weight = match operation {
+                FileOperation::Trash { .. } => Ok(1),
+                _ => operation
+                    .source()
+                    .map_or(Ok(1), |path| scan(path, operation.kind(), self)),
+            };
             if self.cancel.load(Ordering::Relaxed) {
                 return Err("Cancelled before any filesystem changes".into());
             }
@@ -218,6 +253,7 @@ impl Reporter<'_> {
         self.progress.kind = operation.kind();
         self.phase(match operation.kind() {
             FileOperationKind::Delete => "Deleting",
+            FileOperationKind::Trash => "Moving to Trash",
             FileOperationKind::Move => "Moving",
             FileOperationKind::Copy => "Copying",
             FileOperationKind::Rename => "Renaming",
@@ -236,6 +272,18 @@ impl Reporter<'_> {
 }
 
 impl OperationObserver for Reporter<'_> {
+    fn confirm_permanent_delete(&mut self, reason: &str) -> bool {
+        self.progress.trash_error = Some(reason.to_owned());
+        self.emit();
+        let confirmed = (self.confirm_delete)();
+        self.progress.trash_error = None;
+        if confirmed && self.check_cancelled().is_ok() {
+            self.progress.kind = FileOperationKind::Delete;
+            return true;
+        }
+        false
+    }
+
     fn set_total(&mut self, size: u64) {
         let previous = self.root_limit.saturating_sub(self.operation_start);
         let size = size.max(1);
@@ -339,6 +387,113 @@ mod tests {
                 },
             }),
         }
+    }
+
+    fn no_trash(step: &str, _: &Path) -> std::io::Result<()> {
+        if step == "trash" {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::Unsupported,
+                "no trash here",
+            ));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn unavailable_trash_without_a_decision_preserves_the_directory_tree() {
+        let root = TestDirectory::new();
+        let source = root.0.join("tree");
+        fs::create_dir(&source).unwrap();
+        let child = source.join("child");
+        fs::write(&child, "keep").unwrap();
+        let request = request(
+            &root.0,
+            vec![FileOperation::Trash {
+                source: source.clone(),
+            }],
+        );
+        let mut prompts = Vec::new();
+        let outcome = crate::filesystem::faults::with(no_trash, || {
+            execute_batch_with_progress(&request, &AtomicBool::new(false), &mut |progress| {
+                assert_ne!(progress.path, child);
+                if progress.trash_error.is_some() {
+                    assert_eq!(progress.total, 1);
+                    prompts.push(progress.path);
+                }
+            })
+        });
+        assert_eq!(prompts, [source]);
+        assert_eq!(outcome.status, OperationStatus::Failure);
+        assert!(!outcome.filesystem_changed);
+        assert!(outcome.message.contains("no trash here"));
+        assert_eq!(fs::read(&child).unwrap(), b"keep");
+    }
+
+    #[test]
+    fn permanent_fallback_is_per_item_and_cancel_keeps_the_rest() {
+        let root = TestDirectory::new();
+        let paths = ["first", "second", "third"].map(|name| root.0.join(name));
+        for path in &paths {
+            fs::write(path, "keep").unwrap();
+        }
+        let request = request(
+            &root.0,
+            paths
+                .iter()
+                .map(|path| FileOperation::Trash {
+                    source: path.clone(),
+                })
+                .collect(),
+        );
+        let cancel = AtomicBool::new(false);
+        let mut prompts = Vec::new();
+        let mut decisions = 0;
+        let outcome = crate::filesystem::faults::with(no_trash, || {
+            execute_batch_interactive(
+                &request,
+                &cancel,
+                &mut |progress| {
+                    if let Some(reason) = progress.trash_error {
+                        assert_eq!(reason, "no trash here");
+                        prompts.push(progress.path);
+                    }
+                },
+                &mut || {
+                    decisions += 1;
+                    if decisions == 1 {
+                        return true;
+                    }
+                    cancel.store(true, Ordering::Relaxed);
+                    false
+                },
+            )
+        });
+        assert_eq!(prompts, paths[..2]);
+        assert_eq!(outcome.status, OperationStatus::Partial);
+        assert!(!paths[0].exists());
+        assert!(paths[1].exists() && paths[2].exists());
+    }
+
+    #[test]
+    fn fallback_rechecks_the_target_after_the_confirmation() {
+        let root = TestDirectory::new();
+        let path = root.0.join("target");
+        fs::write(&path, "old").unwrap();
+        let request = request(
+            &root.0,
+            vec![FileOperation::Trash {
+                source: path.clone(),
+            }],
+        );
+        let outcome = crate::filesystem::faults::with(no_trash, || {
+            execute_batch_interactive(&request, &AtomicBool::new(false), &mut |_| {}, &mut || {
+                fs::write(&path, "replacement").unwrap();
+                true
+            })
+        });
+        assert_ne!(outcome.status, OperationStatus::Success);
+        assert!(outcome.filesystem_changed);
+        assert_eq!(fs::read(path).unwrap(), b"replacement");
     }
 
     #[test]

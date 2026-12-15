@@ -19,6 +19,7 @@ pub(super) fn perform_operation(
         crate::file_operations::FileOperationKind::Copy
             | crate::file_operations::FileOperationKind::Move
             | crate::file_operations::FileOperationKind::Delete
+            | crate::file_operations::FileOperationKind::Trash
             | crate::file_operations::FileOperationKind::CreateArchive
             | crate::file_operations::FileOperationKind::ExtractArchive
     ) {
@@ -39,6 +40,7 @@ pub(super) fn perform_batch(
             crate::file_operations::FileOperationKind::Copy
                 | crate::file_operations::FileOperationKind::Move
                 | crate::file_operations::FileOperationKind::Delete
+                | crate::file_operations::FileOperationKind::Trash
                 | crate::file_operations::FileOperationKind::CreateArchive
                 | crate::file_operations::FileOperationKind::ExtractArchive
         )
@@ -61,6 +63,7 @@ pub(super) fn apply_directory_edit(
         matches!(
             operation,
             crate::file_operations::FileOperation::Delete { .. }
+                | crate::file_operations::FileOperation::Trash { .. }
         )
     }) {
         return Ok(operations.start(OperationJob::Edit(request)));

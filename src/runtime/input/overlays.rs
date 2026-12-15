@@ -21,8 +21,18 @@ pub(super) fn handle_key(
         return true;
     }
 
-    if state.operation_progress.is_some() {
+    if let Some(progress) = &state.operation_progress {
         resolver.reset();
+        if progress.trash_error.is_some()
+            && matches!(key.code, KeyCode::Char('d' | 'D'))
+            && !key
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
+            && key.kind == crossterm::event::KeyEventKind::Press
+        {
+            actions.push_back(Action::ConfirmTrashFallback);
+            return true;
+        }
         if matches!(key.code, KeyCode::Esc)
             || matches!(key.code, KeyCode::Char('c' | 'C'))
                 && !key.modifiers.contains(KeyModifiers::ALT)
@@ -78,14 +88,13 @@ pub(super) fn handle_key(
 
     if state.mode == AppMode::Confirm
         && state.dialog_options.display == DialogDisplay::Float
-        && state
-            .confirmation
-            .as_ref()
-            .is_some_and(|request| request.is_delete_confirmation())
+        && let Some(request) = state.confirmation.as_ref()
+        && request.is_delete_confirmation()
     {
         resolver.reset();
         actions.push_back(Action::SetPendingKeys(String::new()));
-        if let Some(action) = delete_float_action(key) {
+        let trash = request.kind() == Some(crate::file_operations::FileOperationKind::Trash);
+        if let Some(action) = delete_float_action(key, trash) {
             actions.push_back(action);
         }
         return true;
@@ -200,7 +209,7 @@ pub(super) fn directory_edit_float_action(key: crossterm::event::KeyEvent) -> Op
     }
 }
 
-pub(super) fn delete_float_action(key: crossterm::event::KeyEvent) -> Option<Action> {
+pub(super) fn delete_float_action(key: crossterm::event::KeyEvent, trash: bool) -> Option<Action> {
     if key
         .modifiers
         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
@@ -210,7 +219,8 @@ pub(super) fn delete_float_action(key: crossterm::event::KeyEvent) -> Option<Act
 
     match key.code {
         KeyCode::Char(character) => match character.to_ascii_lowercase() {
-            'd' => Some(Action::AcceptConfirmation),
+            't' if trash => Some(Action::ConfirmTrash),
+            'd' if !trash => Some(Action::ConfirmDelete),
             'c' => Some(Action::CancelConfirmation),
             _ => None,
         },

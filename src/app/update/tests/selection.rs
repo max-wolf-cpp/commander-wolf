@@ -300,7 +300,7 @@ fn cancelling_visual_delete_returns_to_visual_until_the_operation_is_accepted() 
     assert!(state.visual_selection.panel.is_some());
 
     update(&mut state, Action::RequestDelete);
-    let effects = update(&mut state, Action::AcceptConfirmation);
+    let effects = update(&mut state, Action::ConfirmTrash);
     assert_eq!(state.mode, AppMode::Normal);
     assert!(state.visual_selection.panel.is_none());
     assert!(matches!(

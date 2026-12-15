@@ -74,7 +74,7 @@ pub(super) fn destination(operation: &FileOperation) -> Option<&Path> {
         | FileOperation::CreateFile { destination }
         | FileOperation::CreateArchive { destination, .. }
         | FileOperation::ExtractArchive { destination, .. } => Some(destination),
-        FileOperation::Delete { .. } => None,
+        FileOperation::Trash { .. } | FileOperation::Delete { .. } => None,
     }
 }
 
@@ -94,7 +94,10 @@ fn validate_directory(
 
     if matches!(
         operation.kind(),
-        FileOperationKind::Move | FileOperationKind::Delete | FileOperationKind::Rename
+        FileOperationKind::Move
+            | FileOperationKind::Trash
+            | FileOperationKind::Delete
+            | FileOperationKind::Rename
     ) && protected.starts_with(&source)
     {
         return Err(format!(

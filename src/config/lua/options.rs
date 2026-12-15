@@ -8,6 +8,7 @@ use super::appearance::effective_style;
 use super::applications::parse_application;
 use super::{ConfigDraft, ConfigRuntime, lua_error};
 use crate::dialogs::{DialogDisplay, DialogOptions};
+use crate::file_operations::DeleteOptions;
 use crate::finder::{FinderOptions, MAX_CONFIGURED_RESULTS};
 use crate::preview::PreviewOptions;
 use crate::status_line::{ModePosition, StatusLineOptions};
@@ -47,6 +48,10 @@ impl ConfigRuntime {
 
     pub fn dialog_options(&self) -> DialogOptions {
         self.draft.borrow().dialogs
+    }
+
+    pub fn delete_options(&self) -> DeleteOptions {
+        self.draft.borrow().delete_options
     }
 
     pub fn remember_directories(&self) -> bool {
@@ -92,6 +97,13 @@ fn set_option(draft: &mut ConfigDraft, name: &str, value: Value) -> mlua::Result
             };
         }
         "session.remember_directories" => draft.remember_directories = boolean_option(name, value)?,
+        "files.delete_to_trash" => {
+            draft.delete_options.delete_to_trash = boolean_option(name, value)?
+        }
+        "files.confirm_trash" => draft.delete_options.confirm_trash = boolean_option(name, value)?,
+        "files.confirm_delete" => {
+            draft.delete_options.confirm_delete = boolean_option(name, value)?
+        }
         "workspace.show_hidden" => draft.workspace.show_hidden = boolean_option(name, value)?,
         "workspace.sort_by" | "workspace.sort_order" => {
             let Value::String(value) = value else {

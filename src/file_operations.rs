@@ -4,7 +4,7 @@ mod refresh;
 mod validation;
 
 pub use operation::{
-    DirectoryTransfer, FileOperation, FileOperationBatchRequest, FileOperationKind,
+    DeleteOptions, DirectoryTransfer, FileOperation, FileOperationBatchRequest, FileOperationKind,
     FileOperationOutcome, FileOperationRequest, OperationStatus,
 };
 pub use refresh::{PanelRefreshRequest, PanelRefreshResult, RefreshContext, RefreshSelection};

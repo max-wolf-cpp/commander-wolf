@@ -12,6 +12,7 @@ pub struct OperationProgress {
     pub total_done: u64,
     pub total: u64,
     pub cancelling: bool,
+    pub trash_error: Option<String>,
 }
 
 impl OperationProgress {
@@ -25,12 +26,17 @@ impl OperationProgress {
             total_done: 0,
             total: 0,
             cancelling: false,
+            trash_error: None,
         }
     }
 }
 
 // Filesystem mechanisms report progress without depending on UI or worker ownership.
 pub trait OperationObserver {
+    fn confirm_permanent_delete(&mut self, _reason: &str) -> bool {
+        false
+    }
+
     fn check_cancelled(&self) -> Result<(), String> {
         Ok(())
     }

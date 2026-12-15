@@ -4,7 +4,7 @@ use crate::dialogs::{DialogKind, DialogOptions, FileConflictState};
 use crate::directory_edit::DirectoryEditState;
 use crate::directory_tree::DirectoryTreeState;
 use crate::file_opening::FileAssociations;
-use crate::file_operations::FileOperationBatchRequest;
+use crate::file_operations::{DeleteOptions, FileOperationBatchRequest};
 use crate::finder::{FinderOptions, FinderState};
 use crate::preview::{ImageViewerState, PlaybackState, PreviewKind, PreviewOptions, PreviewState};
 use crate::search::SearchState;
@@ -106,6 +106,7 @@ pub struct AppState {
     pub file_conflict: Option<FileConflictState>,
     pub rename_prompt: Option<crate::dialogs::RenamePrompt>,
     pub dialog_options: DialogOptions,
+    pub delete_options: DeleteOptions,
     pub dialog_kind: DialogKind,
 
     pub search: SearchState,
@@ -157,6 +158,7 @@ impl AppState {
             file_conflict: None,
             rename_prompt: None,
             dialog_options: DialogOptions::default(),
+            delete_options: DeleteOptions::default(),
             dialog_kind: DialogKind::default(),
 
             search: SearchState::default(),

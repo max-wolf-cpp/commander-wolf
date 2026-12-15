@@ -32,6 +32,31 @@ fn directory_edit_exit_has_save_discard_and_cancel_paths() {
 }
 
 #[test]
+fn cleared_lines_keep_the_editor_review_and_follow_the_file_removal_setting() {
+    for trash in [true, false] {
+        let mut state = state();
+        state.delete_options.delete_to_trash = trash;
+        state.delete_options.confirm_delete = false;
+        state.delete_options.confirm_trash = false;
+        update(&mut state, Action::EditBegin);
+        state.directory_edit.lines[0].text.clear();
+        assert!(update(&mut state, Action::EditRequestExit).is_empty());
+        assert!(state.directory_edit.awaiting_confirmation);
+        let effects = update(&mut state, Action::AcceptConfirmation);
+        let [Effect::ApplyDirectoryEdit(request)] = effects.as_slice() else {
+            panic!("expected an editor save");
+        };
+        let expected = if trash {
+            FileOperationKind::Trash
+        } else {
+            FileOperationKind::Delete
+        };
+        assert_eq!(request.operations.len(), 1);
+        assert_eq!(request.operations[0].kind(), expected);
+    }
+}
+
+#[test]
 fn unchanged_directory_edit_exits_without_confirmation() {
     let mut state = state();
     update(&mut state, Action::EditBegin);

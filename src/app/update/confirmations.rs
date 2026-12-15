@@ -12,7 +12,11 @@ use std::fs;
 
 pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
     match action {
-        Action::RequestDelete => request_delete(state),
+        Action::RequestDelete => request_delete(state, state.delete_options.delete_to_trash),
+        Action::RequestTrash => request_delete(state, true),
+        Action::RequestPermanentDelete => request_delete(state, false),
+        Action::ConfirmTrash => confirm_removal(state, FileOperationKind::Trash),
+        Action::ConfirmDelete => confirm_removal(state, FileOperationKind::Delete),
         Action::AcceptConfirmation => {
             if state.directory_edit.active && state.directory_edit.awaiting_confirmation {
                 return save_directory_edit(state);
@@ -22,12 +26,7 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
                 return resolve_file_conflict(state, true);
             }
 
-            state.mode = AppMode::Normal;
-            let Some(request) = state.confirmation.take() else {
-                return Vec::new();
-            };
-
-            begin_batch_operation(state, request)
+            Vec::new()
         }
         Action::RejectConfirmation => {
             if state.directory_edit.active && state.directory_edit.awaiting_confirmation {
@@ -61,8 +60,27 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
     }
 }
 
-fn request_delete(state: &mut AppState) -> Vec<Effect> {
-    let targets = match targets_for_operation(state, FileOperationKind::Delete) {
+fn confirm_removal(state: &mut AppState, kind: FileOperationKind) -> Vec<Effect> {
+    let Some(request) = state
+        .confirmation
+        .take_if(|request| request.kind() == Some(kind) && request.is_delete_confirmation())
+    else {
+        return Vec::new();
+    };
+
+    begin_batch_operation(state, request)
+}
+
+fn request_delete(state: &mut AppState, trash: bool) -> Vec<Effect> {
+    let (kind, confirm) = if trash {
+        (FileOperationKind::Trash, state.delete_options.confirm_trash)
+    } else {
+        (
+            FileOperationKind::Delete,
+            state.delete_options.confirm_delete,
+        )
+    };
+    let targets = match targets_for_operation(state, kind) {
         Ok(targets) => targets,
         Err(error) => {
             state.notification = Some(Notification::error(error));
@@ -75,15 +93,29 @@ fn request_delete(state: &mut AppState) -> Vec<Effect> {
     let request = FileOperationBatchRequest {
         operations: targets
             .into_iter()
-            .map(|entry| FileOperation::Delete { source: entry.path })
+            .map(|entry| {
+                if trash {
+                    FileOperation::Trash { source: entry.path }
+                } else {
+                    FileOperation::Delete { source: entry.path }
+                }
+            })
             .collect(),
         source_panel: active,
         protected_directory: state.workspace.panel(other).directory.clone(),
         refresh: refresh_requests(state, None, None),
     };
 
+    if !confirm {
+        return begin_batch_operation(state, request);
+    }
+
     state.mode = AppMode::Confirm;
-    state.dialog_kind = DialogKind::Warning;
+    state.dialog_kind = if trash {
+        DialogKind::Warning
+    } else {
+        DialogKind::Error
+    };
     state.confirmation = Some(request);
     state.pending_keys.clear();
     if state.dialog_options.display == crate::dialogs::DialogDisplay::CommandLine {
@@ -209,7 +241,12 @@ fn cancel_delete(state: &mut AppState) -> Vec<Effect> {
     } else {
         AppMode::Normal
     };
-    state.confirmation = None;
-    state.notification = Some(Notification::info("Delete cancelled"));
+    let trash = state.confirmation.take().and_then(|request| request.kind())
+        == Some(FileOperationKind::Trash);
+    state.notification = Some(Notification::info(if trash {
+        "Move to Trash cancelled"
+    } else {
+        "Delete cancelled"
+    }));
     Vec::new()
 }

@@ -51,6 +51,15 @@ pub fn execute_with_progress(
     cancel: &AtomicBool,
     notify: &mut dyn FnMut(OperationProgress),
 ) -> FileOperationOutcome {
+    execute_interactive(request, cancel, notify, &mut || false)
+}
+
+pub(crate) fn execute_interactive(
+    request: &DirectoryEditRequest,
+    cancel: &AtomicBool,
+    notify: &mut dyn FnMut(OperationProgress),
+    confirm_delete: &mut dyn FnMut() -> bool,
+) -> FileOperationOutcome {
     let operations = match ordered_operations(&request.operations) {
         Ok(operations) => operations,
         Err(error) => return FileOperationOutcome::failure(error),
@@ -66,6 +75,7 @@ pub fn execute_with_progress(
         },
         cancel,
         notify,
+        confirm_delete,
         true,
     );
 
@@ -109,7 +119,12 @@ fn ordered_operations(operations: &[FileOperation]) -> Result<Vec<FileOperation>
 
     let mut ordered = operations
         .iter()
-        .filter(|operation| matches!(operation, FileOperation::Delete { .. }))
+        .filter(|operation| {
+            matches!(
+                operation,
+                FileOperation::Trash { .. } | FileOperation::Delete { .. }
+            )
+        })
         .cloned()
         .collect::<Vec<_>>();
     order_renames(operations, &mut ordered)?;
@@ -146,7 +161,7 @@ fn validate_destinations(operations: &[FileOperation]) -> Result<(), String> {
             FileOperation::Copy { destination, .. }
             | FileOperation::Move { destination, .. }
             | FileOperation::MergeDirectory { destination, .. } => Some(destination),
-            FileOperation::Delete { .. } => None,
+            FileOperation::Trash { .. } | FileOperation::Delete { .. } => None,
         };
         if let Some(destination) = destination
             && destination.exists()

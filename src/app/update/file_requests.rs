@@ -252,6 +252,7 @@ fn selected_operation(
             )
         }
         FileOperationKind::Delete => (FileOperation::Delete { source }, None),
+        FileOperationKind::Trash => (FileOperation::Trash { source }, None),
         FileOperationKind::Rename => {
             let Some(new_name) = argument else {
                 return Err("rename usage: :rename <new-name>".into());

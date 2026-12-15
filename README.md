@@ -37,7 +37,7 @@ Commander Wolf is written in Rust with Ratatui. Its native media engine, **Fox M
 
 - **Two independent panels:** separate directories, cursor positions, selections, and scroll positions, with automatic refresh when directory contents change.
 - **Vim-style controls:** modes, counts, multi-key mappings, a Space leader, incremental search, and a command line with completion and persistent history.
-- **File operations:** copy, move, rename, create, and permanently delete files or directories, with conflict prompts, background progress, and cancellation.
+- **File operations:** copy, move, rename, create, send to the system Trash, or delete permanently, with conflict prompts, background progress, and cancellation.
 - **Editable directories:** an Oil-style text buffer for creating, renaming, and deleting multiple entries before reviewing and applying the changes.
 - **Search and navigation:** a recursive glob finder and a lazy directory tree, both with keyboard navigation.
 - **Rich previews:** syntax-highlighted text, metadata, directory and archive listings, images, video thumbnails and playback, and audio playback with a visualizer.
@@ -199,7 +199,8 @@ The default leader is **Space**. Press the keys in a sequence one after another;
 | Space, `s` / `v` | Toggle a mark / begin visual selection |
 | `F5` / `F6` | Copy / move the selection to the other panel |
 | Space, `r` | Rename the current entry |
-| `Shift+F8` | Confirm permanent deletion |
+| `F8` / `Del` | Move to the system Trash by default (`:delete`). Use `:trash` to request Trash explicitly. |
+| `Shift+F8` / `Shift+Del` | Request permanent deletion (`:delete!`) |
 | `i` | Edit directory entries as text |
 | `/`, `n` / `N` | Search this panel, then next / previous match |
 | Space, `f`, `f` / Space, `t` | Recursive finder / directory tree |
@@ -249,6 +250,9 @@ wolf.option.set("workspace.show_modified", true)
 wolf.option.set("workspace.show_panel_info", true)
 wolf.option.set("workspace.sort_by", "name")
 wolf.option.set("workspace.sort_order", "asc")
+wolf.option.set("files.delete_to_trash", true)
+wolf.option.set("files.confirm_trash", true)
+wolf.option.set("files.confirm_delete", true)
 wolf.option.set("status.show_file_info", true)
 wolf.option.set("session.remember_directories", true)
 
@@ -266,7 +270,7 @@ See the [Lua configuration reference](docs/user-guide.md#user-configuration) for
 - Audio and video never autoplay. Playback supports start/stop and mute, with no seeking, pause/resume, or playlist.
 - Document previews are lightweight views, not full document readers. Ebook layout is reflowed text; DRM and encrypted PDFs are unsupported.
 - Archive creation produces new ZIP files. RAR, password-protected archives, and compressed TAR extraction are unsupported.
-- Deletion is permanent. Cancellation stops further work; completed file operations are not generally rolled back.
+- Deletion uses the system Trash by default, including in the directory editor. If Trash is unavailable, permanent deletion requires a separate decision for that entry. Restore items through your desktop. See [Trash and permanent deletion](docs/user-guide.md#trash-and-permanent-deletion).
 - Clipboard and system-file-manager actions need the corresponding desktop services. Shell command output is captured; interactive terminal programs should be opened through the editor/file-association integration.
 
 ## Development and bug reports

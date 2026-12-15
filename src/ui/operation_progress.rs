@@ -15,6 +15,11 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
         return;
     };
 
+    if let Some(reason) = &progress.trash_error {
+        super::dialog::draw_trash_failure(frame, theme, &progress.path, reason);
+        return;
+    }
+
     let area = modal_area(frame.area());
     if area.is_empty() {
         return;
@@ -28,6 +33,7 @@ pub(super) fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
         FileOperationKind::Copy => "Copy",
         FileOperationKind::Move => "Move",
         FileOperationKind::Delete => "Delete",
+        FileOperationKind::Trash => "Move to Trash",
         FileOperationKind::CreateArchive => "Create ZIP",
         FileOperationKind::ExtractArchive => "Extract archive",
         _ => "File operation",
@@ -211,6 +217,40 @@ mod tests {
     use crate::terminal::TerminalSize;
     use crate::workspace::WorkspaceOptions;
     use ratatui::{Terminal, backend::TestBackend};
+
+    #[test]
+    fn trash_failure_shows_the_target_and_keeps_the_permanent_choice_explicit() {
+        let mut state = AppState::new(
+            ".".into(),
+            "test".into(),
+            TerminalSize {
+                columns: 80,
+                rows: 24,
+            },
+            WorkspaceOptions::default(),
+        );
+        let mut progress = OperationProgress::new(FileOperationKind::Trash);
+        progress.trash_error = Some("Trash not supported on this volume".into());
+        progress.path = format!("{}/selected.txt", "some-directory/".repeat(12)).into();
+        state.operation_progress = Some(progress);
+        state.dialog_options.display = crate::dialogs::DialogDisplay::CommandLine;
+        let theme = Theme::emergency_monochrome();
+        for (width, height) in [(80, 24), (38, 9), (1, 1)] {
+            let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+            terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
+            let buffer = terminal.backend().buffer();
+            let text: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
+            if width == 80 {
+                assert!(text.contains("Trash unavailable"));
+                assert!(text.contains("selected.txt"));
+                assert!(text.contains("Trash not supported on this volume"));
+                assert!(text.contains("cannot be undone"));
+            }
+            if width >= 38 {
+                assert!(text.contains("Delete permanently   Cancel"));
+            }
+        }
+    }
 
     #[test]
     fn mandatory_progress_uses_theme_and_remains_bounded() {

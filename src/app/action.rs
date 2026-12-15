@@ -164,6 +164,8 @@ pub enum Action {
     CopyToOther,
     MoveToOther,
     RequestDelete,
+    RequestTrash,
+    RequestPermanentDelete,
 
     ToggleMark,
     VisualBegin,
@@ -178,6 +180,8 @@ pub enum Action {
     CreateFile(String),
 
     AcceptConfirmation,
+    ConfirmTrash,
+    ConfirmDelete,
     RejectConfirmation,
     OverwriteFileConflict,
     SkipFileConflict,
@@ -239,6 +243,7 @@ pub enum Action {
     FileOperationProgressStarted(crate::file_operations::progress::OperationProgress),
     FileOperationProgressUpdated(crate::file_operations::progress::OperationProgress),
     CancelFileOperation,
+    ConfirmTrashFallback,
     ShellOutput(String),
     ShellFinished {
         message: String,

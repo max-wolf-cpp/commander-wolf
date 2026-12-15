@@ -394,7 +394,7 @@ fn directory_edit_confirmation_lists_colored_changes_and_actions() {
     assert_eq!(title, "Confirmation");
     assert_eq!(
         command_line_text(&state),
-        "Confirmation: CREATE test.txt | RENAME README.md → README1.md | DELETE compile_commands.json | [Y]es   [N]o   [C]ancel"
+        "Confirmation: CREATE test.txt | RENAME README.md → README1.md | TRASH compile_commands.json | [Y]es   [N]o   [C]ancel"
     );
     assert_eq!(kind, DialogKind::Info);
     assert_eq!(height, 7);
@@ -412,7 +412,7 @@ fn directory_edit_confirmation_lists_colored_changes_and_actions() {
         vec![
             " CREATE test.txt",
             " RENAME README.md → README1.md",
-            " DELETE compile_commands.json",
+            " TRASH compile_commands.json",
             "",
             " Yes   No   Cancel",
         ]
@@ -425,10 +425,7 @@ fn directory_edit_confirmation_lists_colored_changes_and_actions() {
         lines[1].spans[1].style.fg,
         Some(theme.directory_edit_rename)
     );
-    assert_eq!(
-        lines[2].spans[1].style.fg,
-        Some(theme.directory_edit_delete)
-    );
+    assert_eq!(lines[2].spans[1].style.fg, Some(theme.dialog_warning));
     let accent = theme.dialog_color(state.dialog_kind);
     for span in [&lines[4].spans[1], &lines[4].spans[3], &lines[4].spans[5]] {
         assert_eq!(span.style.fg, Some(accent));
@@ -437,7 +434,7 @@ fn directory_edit_confirmation_lists_colored_changes_and_actions() {
 }
 
 #[test]
-fn delete_confirmation_names_the_target_and_uses_warning_actions() {
+fn delete_confirmation_names_the_target_and_distinguishes_trash_from_permanent_deletion() {
     let mut state = AppState::new(
         ".".into(),
         "test".into(),
@@ -475,6 +472,20 @@ fn delete_confirmation_names_the_target_and_uses_warning_actions() {
     state.dialog_kind = DialogKind::Warning;
     let mut theme = Theme::emergency_monochrome();
     theme.dialog_warning = Rgb::parse("#FAB387").unwrap().into();
+    theme.dialog_error = Rgb::parse("#F38BA8").unwrap().into();
+    state.confirmation.as_mut().unwrap().operations[0] = FileOperation::Trash {
+        source: target.clone(),
+    };
+    assert_eq!(
+        command_line_text(&state),
+        "Move to Trash: Move directory to Trash? | root/archive | [T]rash   [C]ancel"
+    );
+    let (_, lines, height, kind) = content(&state, &theme);
+    assert_eq!(kind, DialogKind::Warning);
+    assert_eq!(height, 6);
+    assert_eq!(lines[3].spans[1].style.fg, Some(theme.dialog_warning));
+    state.confirmation.as_mut().unwrap().operations[0] = FileOperation::Delete { source: target };
+    state.dialog_kind = DialogKind::Error;
 
     let (title, lines, height, kind) = content(&state, &theme);
     let rendered = lines
@@ -486,31 +497,32 @@ fn delete_confirmation_names_the_target_and_uses_warning_actions() {
                 .collect::<String>()
         })
         .collect::<Vec<_>>();
-    assert_eq!(title, "Delete");
+    assert_eq!(title, "Permanent deletion");
     assert_eq!(
         command_line_text(&state),
-        "Delete: Delete directory permanently? | root/archive | [D]elete   [C]ancel"
+        "Permanent deletion: Delete directory permanently? | root/archive | This action cannot be undone. | [D]elete   [C]ancel"
     );
-    assert_eq!(kind, DialogKind::Warning);
-    assert_eq!(height, 6);
+    assert_eq!(kind, DialogKind::Error);
+    assert_eq!(height, 7);
     assert_eq!(
         rendered,
         vec![
             " Delete directory permanently?",
             " root/archive",
+            " This action cannot be undone.",
             "",
             " Delete   Cancel",
         ]
     );
-    for span in [&lines[3].spans[1], &lines[3].spans[3]] {
-        assert_eq!(span.style.fg, Some(theme.dialog_warning));
+    for span in [&lines[4].spans[1], &lines[4].spans[4]] {
+        assert_eq!(span.style.fg, Some(theme.dialog_error));
         assert!(span.style.add_modifier.contains(Modifier::BOLD));
     }
 
     state.workspace.panel_mut(PanelId::Left).entries[0].is_directory = false;
     assert_eq!(
         command_line_text(&state),
-        "Delete: Delete file permanently? | root/archive | [D]elete   [C]ancel"
+        "Permanent deletion: Delete file permanently? | root/archive | This action cannot be undone. | [D]elete   [C]ancel"
     );
     assert_eq!(
         content(&state, &theme).1[0].spans[0].content,
@@ -525,10 +537,10 @@ fn delete_confirmation_names_the_target_and_uses_warning_actions() {
             source: "root/second".into(),
         });
     let (_, lines, height, _) = content(&state, &theme);
-    assert_eq!(height, 5);
+    assert_eq!(height, 6);
     assert_eq!(
         command_line_text(&state),
-        "Delete: Delete 2 selected entries permanently? | [D]elete   [C]ancel"
+        "Permanent deletion: Delete 2 selected entries permanently? | This action cannot be undone. | [D]elete   [C]ancel"
     );
     assert_eq!(
         lines[0].spans[0].content,

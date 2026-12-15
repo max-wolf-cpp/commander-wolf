@@ -24,6 +24,30 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
         frame.area().inner(Margin::new(1, 1))
     };
     let content = content::build(state, theme, Some(bounds.inner(Margin::new(1, 1))));
+    draw_content(frame, theme, bounds, content);
+}
+
+pub(super) fn draw_trash_failure(
+    frame: &mut Frame<'_>,
+    theme: &Theme,
+    path: &std::path::Path,
+    reason: &str,
+) {
+    let bounds = frame.area().inner(Margin::new(1, 1));
+    draw_content(
+        frame,
+        theme,
+        bounds,
+        content::trash_failure(theme, path, reason, bounds.width.saturating_sub(2)),
+    );
+}
+
+fn draw_content(
+    frame: &mut Frame<'_>,
+    theme: &Theme,
+    bounds: Rect,
+    content: content::DialogContent,
+) {
     let preferred_width = content
         .body
         .iter()

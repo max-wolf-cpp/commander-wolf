@@ -61,6 +61,8 @@ pub(super) fn builtin_action(
         FileCopyName => Action::CopySelectedName,
         FileMoveToOther => Action::MoveToOther,
         FileDelete => Action::RequestDelete,
+        FileTrash => Action::RequestTrash,
+        FileDeletePermanently => Action::RequestPermanentDelete,
         FileToggleMark => Action::ToggleMark,
         VisualBegin => Action::VisualBegin,
         VisualCancel => Action::VisualCancel,
@@ -83,6 +85,8 @@ pub(super) fn builtin_action(
         },
 
         ConfirmationAccept => Action::AcceptConfirmation,
+        ConfirmationTrash => Action::ConfirmTrash,
+        ConfirmationDelete => Action::ConfirmDelete,
         ConfirmationReject => Action::RejectConfirmation,
         ConfirmationOverwrite => Action::OverwriteFileConflict,
         ConfirmationSkip => Action::SkipFileConflict,
@@ -244,6 +248,8 @@ fn validate_argument_policy(
         BuiltinCommand::FileCopyName => ":copyname",
         BuiltinCommand::FileMoveToOther => ":move",
         BuiltinCommand::FileDelete => ":delete",
+        BuiltinCommand::FileTrash => ":trash",
+        BuiltinCommand::FileDeletePermanently => ":delete!",
         _ => invocation.id.0.as_str(),
     };
 

@@ -49,7 +49,8 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `a` in a floating batch file-conflict dialog | Toggle applying the next choice to all remaining conflicts |
 | `c` / `Esc` in a floating file-conflict dialog | Cancel the complete copy or move before any item is changed |
 | `F6` | Move marked entries, or the selected entry when no marks exist, to the other panel |
-| `Shift+F8` | Request permanent deletion of marked entries or the selected entry; floating dialogs use `d` to delete and `c` or Esc to cancel |
+| `F8` / `Del` | Use the configured removal action, which defaults to Trash. Press `t` to confirm moving to Trash. |
+| `Shift+F8` / `Shift+Del` | Request permanent deletion. Press `d` to confirm. |
 | `/` | Search incrementally within the entries already loaded in the active panel |
 | `n` / `N` | Repeat the last confirmed search forward / backward; counts are supported |
 | `<Space>ff`, `Alt+F7` | Open the recursive glob finder from the active panel |
@@ -73,7 +74,7 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `:file-color-policy <nearest\|original>` | Compare matched and original devicons colors in the generated theme |
 | `:q`, `q` | Exit |
 
-The panels always divide the available workspace 50/50 and retain independent directories, selections, marks, and scroll positions. Both start at the supplied path. A `●` marker identifies every manually marked file or directory; the synthetic `..` entry cannot be marked. `v` enters `VISUAL` mode and highlights the contiguous range between its fixed anchor and the moving cursor. Normal Vim motions and counts extend or shrink that range. Esc drops only the visual range and keeps the cursor and manual marks. Copy, move, and delete use the union of the visual range and manual marks, or the current entry when neither exists. Starting a copy or move returns to `NORMAL`; accepted deletion does the same, while cancelling its confirmation returns to `VISUAL`. A batch attempts every independent item, refreshes the panels once, and clears manual marks after completion. Directories sort before files, a synthetic `..` entry is shown away from a filesystem root, and the default relative line numbering reserves four columns. The built-in Mocha theme follows Catppuccin's `LineNr` and `CursorLine` treatment: ordinary numbers use Surface1, the current number uses a Green accent, and the selected row uses the Mocha cursor-line blend. Terminal resize stops playback, clears the old media region, redraws the layout, and prepares the selected preview for the new viewport.
+The panels always divide the available workspace 50/50 and retain independent directories, selections, marks, and scroll positions. Both start at the supplied path. A `●` marker identifies every manually marked file or directory; the synthetic `..` entry cannot be marked. `v` enters `VISUAL` mode and highlights the contiguous range between its fixed anchor and the moving cursor. Normal Vim motions and counts extend or shrink that range. Esc drops only the visual range and keeps the cursor and manual marks. Copy, move, Trash, and permanent deletion use the union of the visual range and manual marks, or the current entry when neither exists. Starting a copy or move returns to `NORMAL`; accepted deletion does the same, while cancelling its confirmation returns to `VISUAL`. A batch attempts every independent item, refreshes the panels once, and clears manual marks after completion. Directories sort before files, a synthetic `..` entry is shown away from a filesystem root, and the default relative line numbering reserves four columns. The built-in Mocha theme follows Catppuccin's `LineNr` and `CursorLine` treatment: ordinary numbers use Surface1, the current number uses a Green accent, and the selected row uses the Mocha cursor-line blend. Terminal resize stops playback, clears the old media region, redraws the layout, and prepares the selected preview for the new viewport.
 
 In normal mode, `2h` from `projects/wolf/src/app` opens `projects/wolf` with the cursor on `src`. Only the destination directory is loaded. A count larger than the remaining depth stops at the same root as `gh` or `:root`. On Windows this is the current drive or UNC share. On Linux and macOS it is `/`. At the root, these commands leave the panel unchanged.
 
@@ -135,17 +136,35 @@ The directory tree opens in a centered float with the same bounds as the recursi
 
 `zR` runs in a background worker with a 10,000-entry budget and a depth limit of 128. Closing or collapsing the tree cancels pending expansion between filesystem calls. Exceeding a limit reports an error and retains the existing tree. Individual directory listings also have a 10,000-entry limit. Directory links and Windows reparse points remain leaves.
 
+## Trash and permanent deletion
+
+In `NORMAL` and `VISUAL` modes, `F8`, `Del`, and `:delete` move the selected entries to the system Trash by default. The warning dialog shows the path for one entry or the number of selected entries for a batch. Press `t` to proceed. Press `c` or Esc to cancel and keep your selection.
+
+`Shift+F8`, `Shift+Del`, and `:delete!` request permanent deletion, including all contents of selected directories. The error-colored dialog requires `d` to proceed. The `!` selects permanent deletion and still respects the confirmation setting. Use `:trash` to request Trash regardless of the default. The corresponding Lua command IDs are `file.delete`, `file.delete_permanently`, and `file.trash`.
+
+Restore items through the Windows Recycle Bin, macOS Trash, or your Linux desktop's Trash. On Linux the application loads GIO (`libgio-2.0.so.0`) on demand. Trash may be unavailable on network shares, on some volumes, or when the desktop service is missing.
+
+If the system refuses a move to Trash and the entry is still present, work pauses. The **Trash unavailable** dialog identifies the entry and shows the reason. Press `d` to delete only this entry permanently, or `c` or Esc to stop the operation. Each failure requires its own decision, even with confirmations disabled. Completed changes remain in effect. The application never retries a failed Trash request as a permanent deletion on its own.
+
+All three Lua options default to `true`.
+
+| Option | Effect when set to `false` |
+| --- | --- |
+| `files.delete_to_trash` | `F8`, `Del`, `:delete`, and removed lines in the directory editor request permanent deletion. |
+| `files.confirm_trash` | Skip the initial panel confirmation for Trash, including `:trash`. |
+| `files.confirm_delete` | Skip the initial panel confirmation for permanent deletion, including `:delete!`. |
+
 ## Directory editing
 
-Press `i` in `NORMAL` mode to turn only the active panel into an editable directory buffer. Existing entries remain tied to their original filesystem paths while their visible names are edited. Changing a line renames that entry, clearing or removing its line deletes it, and adding a non-empty line creates an entry. A new line ending in `/` creates a directory; any other new line creates an empty file. Unicode input and cursor movement with Left, Right, Up, Down, Home, and End are supported, while Enter and Backspace split and join lines like a text editor.
+Press `i` in `NORMAL` mode to turn only the active panel into an editable directory buffer. Existing entries remain tied to their original filesystem paths while their visible names are edited. Changing a line renames that entry, clearing or removing its line schedules it for Trash by default, and adding a non-empty line creates an entry. A new line ending in `/` creates a directory; any other new line creates an empty file. Unicode input and cursor movement with Left, Right, Up, Down, Home, and End are supported, while Enter and Backspace split and join lines like a text editor.
 
-Esc compares the edit buffer with its opening snapshot. If the filesystem diff is empty, editing closes immediately. Otherwise a three-way confirmation lists every `CREATE`, `RENAME`, and `DELETE`, leaves one blank row, and then shows a separate `Yes   No   Cancel` action row. In the floating dialog, fixed `y`/`n`/`c` shortcuts respectively apply the complete diff, discard the buffer, or return to `INSERT`; Esc also cancels the question. Create uses the theme's insert green, delete uses its error red, and rename uses its warning orange. The bold `Y`/`N`/`C` shortcuts all follow the dialog frame accent. Confirmations use floating dialogs by default and keep the visible application mode at `NORMAL`; only the float contains the interaction. They can be returned to the command line with `wolf.option.set("ui.dialogs", "command_line")`, which displays `COMMAND` and applies the command-mode colour to a mode-following footer frame. Invalid names, duplicates, destination conflicts, protected directories, and unsafe cyclic renames are rejected with a visible error; an unsuccessful save keeps the edit buffer open.
+Esc compares the edit buffer with its opening snapshot. If the filesystem diff is empty, editing closes immediately. Otherwise the editor lists `CREATE`, `RENAME`, and `TRASH` changes above `Yes   No   Cancel`. When `files.delete_to_trash` is off, `DELETE` means permanent removal. This review always covers the complete edit, regardless of the panel confirmation settings. In the floating dialog, fixed `y`/`n`/`c` shortcuts respectively apply the complete diff, discard the buffer, or return to `INSERT`; Esc also cancels the question. The bold `Y`/`N`/`C` shortcuts all follow the dialog frame accent. Confirmations use floating dialogs by default and keep the visible application mode at `NORMAL`; only the float contains the interaction. They can be returned to the command line with `wolf.option.set("ui.dialogs", "command_line")`, which displays `COMMAND` and applies the command-mode colour to a mode-following footer frame. Invalid names, duplicates, destination conflicts, protected directories, and unsafe cyclic renames are rejected with a visible error; a failed or cancelled save keeps the edit buffer open if nothing changed on disk.
 
 Three layouts are available for panels and footer: `framed`, `borderless`, and `compact`. The default `modern` style uses framed panels and footer with rounded borders, including when the `terminal` theme is selected. `:layout <name>` changes both areas for the session; `wolf.style.panels.layout` and `wolf.style.footer.layout` can set them independently in Lua. In every layout, the status line shows the current mode plus status information, and the command line receives input and notifications. `status.mode_position` places the mode segment on the left or right.
 
 Themes may disable the framed footer's dynamic perimeter with `framed_footer_border_follows_mode = false`; `framed_footer_border` then supplies its static colour. The shipped theme keeps mode-following enabled. Existing custom themes that omit these fields retain the same default and use `status_border` as the static fallback. Generated `terminal` uses terminal ANSI colors 6 for SEARCH, 2 for INSERT, 3 for COMMAND, 4 for NORMAL, and 5 for VISUAL. With a reported 16-color palette, its compact mode badge uses the mode color as its background and selects contrasting text from the same palette. The fixed built-in palettes keep their own mode colors.
 
-The directory-edit confirmation has independent operation-label colors in the Lua theme: `directory_edit_create` (default `#A6E3A1`), `directory_edit_rename` (`#FAB387`), and `directory_edit_delete` (`#F38BA8`). They affect only `CREATE`, `RENAME`, and `DELETE` in the change list; the dialog frame, title, and action shortcuts keep the dialog-kind accent. Older themes without these fields retain their previous insert-mode, warning, and error color fallbacks respectively.
+The directory editor uses `directory_edit_create`, `directory_edit_rename`, `dialog_warning`, and `directory_edit_delete` for the `CREATE`, `RENAME`, `TRASH`, and `DELETE` labels respectively. In the shipped Mocha theme the colors are `#94E2D5`, `#F9E2AF`, `#FAB387`, and `#EBA0AC`. The dialog frame, title, and action shortcuts retain the dialog accent.
 
 Command-line confirmation prompts replace previous notifications and show a visible cursor after the question. Long prompts scroll horizontally to keep the answer choices and cursor visible; floating dialogs do not claim the command-line cursor.
 
@@ -199,7 +218,9 @@ Available file commands are:
 :extract [new-folder]   extract the current archive into a new folder
 :extractother           extract into a new folder in the other panel
 :move                   move the selection to the other panel
-:delete                 request permanent recursive deletion
+:delete                 use the configured removal action (Trash by default)
+:trash                  request the system Trash explicitly
+:delete!                request permanent deletion
 :rename [new-name]      rename directly, or ask for a new name
 :mkdir <path>           create one directory
 :touch <path>           safely create one empty file
@@ -289,15 +310,15 @@ Visual ranges use the UI palette's `visual_selection_background` and `visual_sel
 
 ### Dialog text and shortcuts
 
-Command-line confirmations use the same questions, details, and action labels as floating dialogs, flattened onto one line with ` | ` between sections. Shortcut letters are bracketed without individual color accents: `[D]elete   [C]ancel`, `[Y]es   [N]o   [C]ancel`, and `[O]verwrite   [S]kip   [C]ancel`. Batch conflicts show the same checkbox and `Apply to [a]ll remaining conflicts`; single-file conflicts omit it. The shipped `confirm` keymaps accept these letters in either case; legacy `y`/`n`, Space (toggle all), and Esc remain available, and user Lua may still override the mappings. Rename prompts show `New name` and `[Enter] Rename   [Esc] Cancel   [Ctrl+A] Select all`, matching the float's controls.
+Command-line confirmations use the same questions, details, and action labels as floating dialogs, flattened onto one line with ` | ` between sections. Shortcuts appear in brackets, as in `[T]rash   [C]ancel`, `[D]elete   [C]ancel`, `[Y]es   [N]o   [C]ancel`, and `[O]verwrite   [S]kip   [C]ancel`. Batch conflicts show the same checkbox and `Apply to [a]ll remaining conflicts`; single-file conflicts omit it. The shipped `confirm` keymaps accept these letters in either case. Trash requires `t` and permanent deletion requires `d`. Esc cancels either prompt. User Lua can override the command-line mappings. Rename prompts show `New name` and `[Enter] Rename   [Esc] Cancel   [Ctrl+A] Select all`, matching the float's controls.
 
 ### File operation progress
 
-Copy, move and delete always display a modal progress float, independently of `ui.dialogs`. This also covers directory edits that include deletion. The float uses the current theme and border style, shows the current file and overall progress, and blocks all commands/navigation until the worker stops. Escape, `c` (or `C`), and Ctrl+C request cancellation; the UI stays locked while safe cleanup finishes. Existing overwrite/skip/cancel conflict dialogs and delete confirmations are resolved before work starts.
+Copy, move, Trash, and permanent deletion always display a modal progress float, independently of `ui.dialogs`. This also covers directory edits that include deletion. The float uses the current theme and border style, shows the current file and overall progress, and blocks all commands/navigation until the worker stops. Escape, `c` (or `C`), and Ctrl+C request cancellation; the UI stays locked while safe cleanup finishes. Initial confirmations appear before work starts. The separate Trash failure prompt replaces the progress float while awaiting a decision.
 
-File work runs off the UI thread. An initial cancellable scan estimates the total work. Copy uses byte progress; empty files and directory entries receive a minimal work unit. Delete advances by filesystem entries rather than fictitious byte transfer. A same-filesystem move is an atomic rename, so its current-file bar advances from zero to complete; cross-filesystem moves report copying and source removal separately. Totals represent processed work, not a guarantee that every item succeeded. Failures and partial results are reported through the existing command-line messages and affected panels are refreshed.
+File work runs off the UI thread. Trash counts each selected root as one item and passes directories to the system intact. Other recursive operations use an initial cancellable scan to estimate the total work. Copy uses byte progress; empty files and directory entries receive a minimal work unit. Permanent deletion advances by filesystem entries rather than fictitious byte transfer. A same-filesystem move is an atomic rename, so its current-file bar advances from zero to complete; cross-filesystem moves report copying and source removal separately. Totals represent processed work, not a guarantee that every item succeeded. Failures and partial results are reported through the existing command-line messages and affected panels are refreshed.
 
-Cancellation is cooperative: copies check at native copy progress callbacks on Windows and between 256 KiB blocks elsewhere; recursive operations check between entries. Already completed work is not rolled back. Interrupted copies clean up staging and leave the original source and old destination intact when cleanup succeeds; cleanup failures include the recovery path in the error. Publication/backup restoration finishes as a transaction before cancellation takes effect. Cross-filesystem moves keep the complete destination and any remaining source if cancellation interrupts source cleanup. Deletion is permanent, including entries removed before cancellation. A blocked operating-system filesystem call must return before cancellation can finish.
+Cancellation is cooperative: copies check at native copy progress callbacks on Windows and between 256 KiB blocks elsewhere; recursive operations check between entries. Already completed work is not rolled back. Interrupted copies clean up staging and leave the original source and old destination intact when cleanup succeeds; cleanup failures include the recovery path in the error. Publication/backup restoration finishes as a transaction before cancellation takes effect. Cross-filesystem moves keep the complete destination and any remaining source if cancellation interrupts source cleanup. Items moved to Trash before cancellation stay there. Permanent deletions cannot be undone. A blocked operating-system filesystem call must return before cancellation can finish.
 
 ### External shell commands
 
@@ -378,6 +399,9 @@ wolf.option.set("workspace.show_modified", true)
 wolf.option.set("workspace.show_panel_info", true)
 wolf.option.set("workspace.sort_by", "name")
 wolf.option.set("workspace.sort_order", "asc")
+wolf.option.set("files.delete_to_trash", true)
+wolf.option.set("files.confirm_trash", true)
+wolf.option.set("files.confirm_delete", true)
 wolf.option.set("session.remember_directories", false)
 wolf.option.set("finder.show_hidden", false)
 wolf.option.set("finder.scroll_offset", 10)

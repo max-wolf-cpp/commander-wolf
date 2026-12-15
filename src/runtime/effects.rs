@@ -64,6 +64,10 @@ pub fn execute(
             Ok(shell.start(&command, &directory, config.shell()))
         }
         Effect::CancelShellCommand => Ok(shell.cancel()),
+        Effect::ConfirmTrashFallback => {
+            operations.confirm_delete();
+            Ok(Vec::new())
+        }
         Effect::CancelFileOperation => {
             operations.cancel();
             Ok(Vec::new())

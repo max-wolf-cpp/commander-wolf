@@ -5,7 +5,7 @@ use ratatui::text::{Line, Span};
 use crate::app::AppState;
 use crate::dialogs::DialogKind;
 use crate::directory_edit::DirectoryEditChange;
-use crate::file_operations::{FileOperation, FileOperationBatchRequest};
+use crate::file_operations::{FileOperationBatchRequest, FileOperationKind};
 use crate::theme::Theme;
 
 pub(super) struct DialogContent {
@@ -48,7 +48,7 @@ pub(super) fn build(state: &AppState, theme: &Theme, inner: Option<Rect>) -> Dia
         .as_ref()
         .filter(|request| request.is_delete_confirmation())
     {
-        return delete_content(state, request, &key);
+        return delete_content(state, request, inner, &key);
     }
 
     DialogContent {
@@ -100,38 +100,95 @@ fn directory_edit_content(
 fn delete_content(
     state: &AppState,
     request: &FileOperationBatchRequest,
+    inner: Option<Rect>,
     key: &impl Fn(&'static str) -> Span<'static>,
 ) -> DialogContent {
-    let mut body = match request.operations.as_slice() {
-        [FileOperation::Delete { source }] => vec![
-            Line::from(format!(
-                " Delete {} permanently?",
-                delete_target_noun(state, request.source_panel, source)
-            )),
-            Line::from(Span::styled(
-                format!(" {}", source.display()),
-                Style::default().add_modifier(Modifier::BOLD),
-            )),
-        ],
-        operations => vec![Line::from(format!(
-            " Delete {} selected entries permanently?",
-            operations.len()
-        ))],
+    let trash = request.kind() == Some(FileOperationKind::Trash);
+    let source = match request.operations.as_slice() {
+        [operation] => operation.source(),
+        _ => None,
     };
+    let target = match source {
+        Some(path) => delete_target_noun(state, request.source_panel, path).to_owned(),
+        None => format!("{} selected entries", request.operations.len()),
+    };
+    let mut body = vec![Line::from(if trash {
+        format!(" Move {target} to Trash?")
+    } else {
+        format!(" Delete {target} permanently?")
+    })];
+    if let Some(path) = source {
+        body.push(target_line(path, inner.map(|area| area.width)));
+    }
+    if !trash {
+        body.push(Line::from(" This action cannot be undone."));
+    }
     body.push(Line::from(""));
-    let actions = vec![Line::from(vec![
-        Span::raw(" "),
-        key("D"),
-        Span::raw("elete   "),
-        key("C"),
-        Span::raw("ancel"),
-    ])];
 
     DialogContent {
-        title: "Delete",
+        title: if trash {
+            "Move to Trash"
+        } else {
+            "Permanent deletion"
+        },
         body,
-        actions,
+        actions: removal_actions(key, if trash { ("T", "rash") } else { ("D", "elete") }),
         kind: state.dialog_kind,
+    }
+}
+
+fn target_line(path: &std::path::Path, width: Option<u16>) -> Line<'static> {
+    let text = path.to_string_lossy();
+    let shown = if let Some(width) = width
+        && usize::from(width) <= Line::raw(text.as_ref()).width()
+    {
+        let tail = crate::ui::chrome::visible_tail(&text, usize::from(width.saturating_sub(2)));
+        format!(" …{tail}")
+    } else {
+        format!(" {text}")
+    };
+    Line::from(Span::styled(
+        shown,
+        Style::default().add_modifier(Modifier::BOLD),
+    ))
+}
+
+fn removal_actions(
+    key: &impl Fn(&'static str) -> Span<'static>,
+    (shortcut, label): (&'static str, &'static str),
+) -> Vec<Line<'static>> {
+    vec![Line::from(vec![
+        Span::raw(" "),
+        key(shortcut),
+        Span::raw(label),
+        Span::raw("   "),
+        key("C"),
+        Span::raw("ancel"),
+    ])]
+}
+
+pub(super) fn trash_failure(
+    theme: &Theme,
+    path: &std::path::Path,
+    reason: &str,
+    width: u16,
+) -> DialogContent {
+    let kind = DialogKind::Error;
+    let shortcut = theme.dialog_shortcut_color(kind, theme.dialog_colors(kind).accent);
+    DialogContent {
+        title: "Trash unavailable",
+        body: vec![
+            Line::from(" Cannot move this item to Trash."),
+            target_line(path, Some(width)),
+            Line::from(format!(" {reason}")),
+            Line::from(" Delete this item permanently? This action cannot be undone."),
+            Line::from(""),
+        ],
+        actions: removal_actions(
+            &|text| dialog_key(text, shortcut),
+            ("D", "elete permanently"),
+        ),
+        kind,
     }
 }
 
@@ -170,6 +227,7 @@ fn directory_change_line(
             theme.directory_edit_rename,
             format!("{source} → {destination}"),
         ),
+        DirectoryEditChange::Trash { name } => ("TRASH", theme.dialog_warning, name),
         DirectoryEditChange::Delete { name } => ("DELETE", theme.directory_edit_delete, name),
     };
 
