@@ -20,9 +20,17 @@ pub fn load(path: &Path) -> Result<FileMetadata, String> {
         "Unavailable".to_owned()
     };
 
+    let link = super::links::inspect(path, &metadata);
     Ok(FileMetadata {
         path: path.display().to_string(),
-        file_type: file_type_name(&metadata).to_owned(),
+        target: link.as_ref().map(|link| link.target_text().into_owned()),
+        file_type: match link.map(|link| link.status) {
+            Some(crate::workspace::LinkStatus::Valid) => "Symbolic link",
+            Some(crate::workspace::LinkStatus::Broken) => "Broken symbolic link",
+            Some(crate::workspace::LinkStatus::Unavailable) => "Symbolic link (target unavailable)",
+            None => file_type_name(&metadata),
+        }
+        .to_owned(),
         size,
         created: format_optional_time(metadata.created().ok()),
         modified: format_optional_time(metadata.modified().ok()),

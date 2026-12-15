@@ -144,7 +144,7 @@ fn draw_chrome(
                 frame,
                 area,
                 block,
-                &title,
+                &super::path::fit(&title, usize::from(area.width.saturating_sub(10))),
                 super::chrome::bold_if(
                     Style::default().fg(title_color).bg(title_background),
                     theme.title_bold,

@@ -67,24 +67,18 @@ fn edit_item<'a>(
     theme: &Theme,
     color_file_names: bool,
 ) -> ListItem<'a> {
-    let icon_kind = line
-        .original
-        .as_ref()
-        .map_or(EntryIconKind::New, |original| {
-            if original.is_directory {
-                EntryIconKind::Directory
-            } else {
-                EntryIconKind::File
-            }
-        });
-    let icon = edit_line_icon(line, icon_mode, theme);
+    let (icon_kind, icon) = edit_line_icon(line, icon_mode, theme);
 
     let mut spans = vec![
         line_number_span(line_numbers, index, cursor_row, theme),
         Span::styled(
             icon.glyph,
             Style::default().fg(
-                if line.original.as_ref().is_some_and(|entry| entry.is_hidden) {
+                if line
+                    .original
+                    .as_ref()
+                    .is_some_and(|entry| entry.is_hidden && entry.link.is_none())
+                {
                     theme.hidden
                 } else {
                     icon.themed_display_color(icon_kind, theme)
@@ -129,7 +123,7 @@ fn draw_cursor(
         return;
     }
 
-    let icon = edit_line_icon(&edit.lines[edit.cursor_row], icon_mode, theme);
+    let (_, icon) = edit_line_icon(&edit.lines[edit.cursor_row], icon_mode, theme);
     let prefix = format!(
         "{}{}{}",
         line_number(line_numbers, edit.cursor_row, edit.cursor_row),
@@ -151,20 +145,17 @@ fn draw_cursor(
     ));
 }
 
-fn edit_line_icon(line: &EditLine, mode: IconMode, theme: &Theme) -> crate::icons::ResolvedIcon {
-    line.original.as_ref().map_or_else(
-        || resolve_for_theme(mode, line.text.as_str(), EntryIconKind::New, theme),
-        |original| {
-            resolve_for_theme(
-                mode,
-                original.name.as_str(),
-                if original.is_directory {
-                    EntryIconKind::Directory
-                } else {
-                    EntryIconKind::File
-                },
-                theme,
-            )
-        },
-    )
+fn edit_line_icon(
+    line: &EditLine,
+    mode: IconMode,
+    theme: &Theme,
+) -> (EntryIconKind, crate::icons::ResolvedIcon) {
+    let (name, kind) = match &line.original {
+        Some(original) => (
+            &original.name,
+            EntryIconKind::entry(original.is_directory, original.link),
+        ),
+        None => (&line.text, EntryIconKind::New),
+    };
+    (kind, resolve_for_theme(mode, name, kind, theme))
 }

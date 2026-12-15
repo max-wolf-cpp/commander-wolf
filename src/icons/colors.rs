@@ -2,6 +2,7 @@ use ratatui::style::Color;
 
 use super::{EntryIconKind, ResolvedIcon};
 use crate::theme::{FileColorPolicy, Theme};
+use crate::workspace::LinkStatus;
 
 impl ResolvedIcon {
     pub fn file_label_color(
@@ -11,6 +12,12 @@ impl ResolvedIcon {
         theme: &Theme,
         enabled: bool,
     ) -> Color {
+        if let EntryIconKind::Link(status) = kind {
+            return match status {
+                LinkStatus::Valid if !enabled => theme.text,
+                _ => self.themed_display_color(kind, theme),
+            };
+        }
         if kind.is_directory() {
             return theme.directory;
         }
@@ -36,6 +43,13 @@ impl ResolvedIcon {
     }
 
     pub fn themed_display_color(self, kind: EntryIconKind, theme: &Theme) -> Color {
+        if let EntryIconKind::Link(status) = kind {
+            return match status {
+                LinkStatus::Valid => theme.active_border,
+                LinkStatus::Broken => theme.error,
+                LinkStatus::Unavailable => theme.dialog_warning,
+            };
+        }
         if kind.is_directory() {
             theme.directory
         } else if kind == EntryIconKind::File

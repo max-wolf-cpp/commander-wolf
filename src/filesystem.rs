@@ -6,6 +6,7 @@ pub mod edit;
 #[cfg(test)]
 mod faults;
 pub mod finder;
+mod links;
 pub mod metadata;
 mod operation_progress;
 mod operations;

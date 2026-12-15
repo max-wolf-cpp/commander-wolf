@@ -126,8 +126,10 @@ pub(super) fn read_entries(directory: &Path) -> Result<Vec<DirectoryEntry>, Stri
 
         let name = item.file_name();
         let hidden = is_hidden(&name, &metadata);
+        let path = item.path();
         entries.push(DirectoryEntry {
-            path: item.path(),
+            link: super::links::inspect(&path, &metadata).map(Box::new),
+            path,
             name: name.to_string_lossy().into_owned(),
             is_directory: file_type.is_dir(),
             is_parent: false,

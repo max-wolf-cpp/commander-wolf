@@ -151,6 +151,7 @@ fn panic_and_disconnected_worker_produce_one_partial_failure() {
     let (sender, result) = mpsc::channel();
     drop(sender);
     runtime.running = Some(Running {
+        meter: TransferMeter::default(),
         cancel: Arc::new(AtomicBool::new(false)),
         decision: mpsc::channel().0,
         progress: Arc::new(Mutex::new(None)),

@@ -97,7 +97,10 @@ fn draw_chrome(
                     .borders(Borders::ALL)
                     .border_set(theme.panel_border_set())
                     .border_style(Style::default().fg(chrome.border_color)),
-                chrome.title,
+                &super::path::fit(
+                    chrome.title,
+                    usize::from(layout.panel.width.saturating_sub(10)),
+                ),
                 title_style,
                 background,
             );

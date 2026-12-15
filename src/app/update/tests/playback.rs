@@ -13,6 +13,7 @@ fn metadata_scrolling_never_stops_video_and_mute_can_be_armed_while_stopped() {
         permissions: "Read/write".into(),
         extension: Some("png".into()),
         hard_links: Some(1),
+        target: None,
     });
     state.preview.media = LoadState::Ready(crate::preview::MediaMetadata {
         kind: PreviewKind::Video,

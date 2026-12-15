@@ -9,6 +9,7 @@ pub use plan::{DirectoryEditChange, DirectoryEditRequest};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EditOriginal {
+    pub link: Option<crate::workspace::LinkStatus>,
     pub is_hidden: bool,
     pub path: PathBuf,
     pub name: String,
@@ -137,6 +138,7 @@ fn editable_lines(entries: &[DirectoryEntry]) -> Vec<EditLine> {
         .filter(|entry| !entry.is_parent)
         .map(|entry| {
             let original = EditOriginal {
+                link: entry.link.as_ref().map(|link| link.status),
                 is_hidden: entry.is_hidden,
                 path: entry.path.clone(),
                 name: entry.name.clone(),

@@ -112,6 +112,7 @@ mod tests {
             permissions: "Read/write".into(),
             extension: None,
             hard_links: None,
+            target: None,
         }
     }
 

@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use super::{PanelSort, SelectionMotion, ViewportState, apply_selection_motion};
 
-pub use directory::{DirectoryEntry, DirectorySnapshot, FileAttributes};
+pub use directory::{DirectoryEntry, DirectorySnapshot, FileAttributes, LinkInfo, LinkStatus};
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct PanelState {

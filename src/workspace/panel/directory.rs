@@ -14,6 +14,7 @@ pub struct FileAttributes {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct DirectoryEntry {
     pub path: PathBuf,
+    pub link: Option<Box<LinkInfo>>,
     pub name: String,
     pub is_directory: bool,
     pub is_parent: bool,
@@ -22,6 +23,27 @@ pub struct DirectoryEntry {
     pub modified: Option<SystemTime>,
     pub created: Option<SystemTime>,
     pub attributes: FileAttributes,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LinkStatus {
+    Valid,
+    Broken,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LinkInfo {
+    pub target: Option<PathBuf>,
+    pub status: LinkStatus,
+}
+
+impl LinkInfo {
+    pub fn target_text(&self) -> std::borrow::Cow<'_, str> {
+        self.target
+            .as_deref()
+            .map_or_else(|| "Unavailable".into(), Path::to_string_lossy)
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -147,6 +147,20 @@ fn platform_junction_is_a_leaf_and_deletion_preserves_target() {
         "junction creation failed: {}",
         String::from_utf8_lossy(&result.stderr)
     );
+    let status = || {
+        let snapshot = crate::filesystem::load_snapshot(&root.0, Some(&link), 0).unwrap();
+        let info = snapshot.entries[snapshot.selected].link.as_ref().unwrap();
+        let destination = info.target.as_ref().unwrap();
+        assert!(destination.ends_with("target"));
+        let metadata = crate::filesystem::metadata::load(&link).unwrap();
+        assert_eq!(metadata.target.as_deref(), destination.to_str());
+        info.status
+    };
+    assert_eq!(status(), crate::workspace::LinkStatus::Valid);
+    let moved = root.0.join("moved-target");
+    fs::rename(&target, &moved).unwrap();
+    assert_eq!(status(), crate::workspace::LinkStatus::Broken);
+    fs::rename(&moved, &target).unwrap();
     let entries = crate::filesystem::tree::expand_all(&root.0, true).unwrap();
     assert!(
         !entries

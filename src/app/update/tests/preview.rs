@@ -1,6 +1,23 @@
 use super::*;
 
 #[test]
+fn broken_links_request_metadata_without_probing_the_target() {
+    use crate::workspace::{LinkInfo, LinkStatus};
+    let mut state = state();
+    state.workspace.active_mut().entries[0].link = Some(Box::new(LinkInfo {
+        target: Some("missing.png".into()),
+        status: LinkStatus::Broken,
+    }));
+    let effects = update(&mut state, Action::TogglePreview);
+    assert!(effects.iter().any(|effect| matches!(effect, Effect::LoadPreviewMetadata { path, .. } if path == &PathBuf::from("a.png"))));
+    assert!(!effects.iter().any(|effect| matches!(
+        effect,
+        Effect::PreparePreviewMedia { .. } | Effect::LoadPreviewDirectory { .. }
+    )));
+    assert!(matches!(state.preview.media, LoadState::Idle));
+}
+
+#[test]
 fn metadata_paging_reaches_wrapped_path_rows_and_reclamps_after_resize() {
     let mut state = state();
     update(&mut state, Action::TogglePreview);
@@ -20,6 +37,7 @@ fn metadata_paging_reaches_wrapped_path_rows_and_reclamps_after_resize() {
                 permissions: "Read/write".into(),
                 extension: Some("png".into()),
                 hard_links: Some(1),
+                target: None,
             },
         },
     );
@@ -73,6 +91,7 @@ fn preview_results_are_generation_and_path_scoped() {
         permissions: "Read/write".into(),
         extension: Some("png".into()),
         hard_links: Some(1),
+        target: None,
     };
     update(
         &mut state,
@@ -174,6 +193,7 @@ fn directory_selection_loads_a_generation_scoped_content_preview() {
             path: PathBuf::from("folder"),
             preview: crate::preview::DirectoryPreview {
                 entries: vec![crate::preview::DirectoryPreviewEntry {
+                    link: None,
                     is_hidden: false,
                     name: "child.txt".into(),
                     is_directory: false,

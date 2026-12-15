@@ -20,6 +20,7 @@ pub fn load(path: &Path, show_hidden: bool) -> Result<DirectoryPreview, String> 
         entries: entries
             .into_iter()
             .map(|entry| DirectoryPreviewEntry {
+                link: entry.link.map(|link| link.status),
                 is_hidden: entry.is_hidden,
                 name: entry.name,
                 is_directory: entry.is_directory,

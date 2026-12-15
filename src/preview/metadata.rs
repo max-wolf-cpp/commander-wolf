@@ -10,6 +10,7 @@ pub enum MetadataRow {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct FileMetadata {
     pub path: String,
+    pub target: Option<String>,
     pub file_type: String,
     pub size: String,
     pub created: String,
@@ -41,15 +42,18 @@ impl MetadataRow {
 
 impl FileMetadata {
     pub fn rows(&self) -> Vec<MetadataRow> {
-        let mut rows = vec![
-            MetadataRow::field("Path", &self.path),
+        let mut rows = vec![MetadataRow::field("Path", &self.path)];
+        if let Some(target) = &self.target {
+            rows.push(MetadataRow::field("Target", target));
+        }
+        rows.extend([
             MetadataRow::field("Type", &self.file_type),
             MetadataRow::field("Size", &self.size),
             MetadataRow::field("Created", &self.created),
             MetadataRow::field("Modified", &self.modified),
             MetadataRow::field("Permissions", &self.permissions),
             MetadataRow::Separator,
-        ];
+        ]);
 
         if let Some(extension) = &self.extension {
             rows.push(MetadataRow::field("Extension", extension));
@@ -70,10 +74,12 @@ impl MetadataLayout {
         let mut wrapped = Vec::new();
         for row in rows {
             match row {
-                MetadataRow::Field { label, value } if label == "Path" && value_width > 0 => {
+                MetadataRow::Field { label, value }
+                    if matches!(label.as_str(), "Path" | "Target") && value_width > 0 =>
+                {
                     for (index, value) in wrap_path(&value, value_width).into_iter().enumerate() {
                         wrapped.push(MetadataRow::field(
-                            if index == 0 { "Path" } else { "" },
+                            if index == 0 { label.as_str() } else { "" },
                             value,
                         ));
                     }
@@ -138,6 +144,29 @@ impl MetadataViewportState {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_link_target_wraps_independently_of_the_source_path() {
+        let target = "../path with spaces/目录/long-name.txt";
+        let layout = MetadataLayout::new(
+            vec![
+                MetadataRow::field("Path", "a"),
+                MetadataRow::field("Target", target),
+            ],
+            21,
+        );
+        assert_eq!(layout.rows[0], MetadataRow::field("Path", "a"));
+        let mut unwrapped = String::new();
+        for (i, row) in layout.rows[1..].iter().enumerate() {
+            let MetadataRow::Field { label, value } = row else {
+                panic!("expected target")
+            };
+            assert_eq!(label, if i == 0 { "Target" } else { "" });
+            assert!(value.width() <= 8);
+            unwrapped.push_str(value);
+        }
+        assert_eq!(unwrapped, target);
+    }
 
     #[test]
     fn wrapped_paths_preserve_spaces_and_whole_graphemes() {

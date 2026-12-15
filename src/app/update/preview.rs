@@ -2,7 +2,7 @@ use super::documents::start_document_request;
 use super::playback::stop_video;
 use crate::app::{Action, AppState, Effect};
 use crate::preview::{DocumentFormat, LoadState};
-use crate::workspace::PanelId;
+use crate::workspace::{LinkStatus, PanelId};
 
 pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
     match action {
@@ -46,7 +46,14 @@ pub(super) fn prepare_selected(state: &mut AppState) -> Vec<Effect> {
         return vec![Effect::ClearMediaSurface];
     };
 
-    prepare_preview_path(state, panel, entry.path, entry.name, entry.is_directory)
+    prepare_preview_path(
+        state,
+        panel,
+        entry.path,
+        entry.name,
+        entry.is_directory,
+        entry.link.map(|link| link.status),
+    )
 }
 
 pub(super) fn prepare_finder_selected(state: &mut AppState) -> Vec<Effect> {
@@ -66,6 +73,7 @@ pub(super) fn prepare_finder_selected(state: &mut AppState) -> Vec<Effect> {
         result.absolute_path,
         title,
         result.kind == crate::finder::FinderEntryKind::Directory,
+        None,
     )
 }
 
@@ -75,6 +83,7 @@ fn prepare_preview_path(
     path: std::path::PathBuf,
     title: String,
     is_directory: bool,
+    link: Option<LinkStatus>,
 ) -> Vec<Effect> {
     let generation = state.preview.begin(path.clone(), title);
     state.preview.metadata_viewport.visible_rows =
@@ -89,7 +98,10 @@ fn prepare_preview_path(
         },
     ];
 
-    if is_directory {
+    if matches!(link, Some(LinkStatus::Broken | LinkStatus::Unavailable)) {
+        // Keep the link's own metadata visible without probing a missing target.
+        state.preview.media = LoadState::Idle;
+    } else if is_directory {
         state.preview.media = LoadState::Idle;
         state.preview.directory = LoadState::Loading;
         effects.push(Effect::LoadPreviewDirectory {

@@ -22,7 +22,13 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
         .borders(Borders::ALL)
         .border_set(theme.border_set())
         .border_style(Style::default().fg(theme.active_border));
-    let title = format!("Directory Tree: {}", state.directory_tree.root.display());
+    let room = usize::from(area.width.saturating_sub(10));
+    let prefix = if room >= 25 { "Directory Tree: " } else { "" };
+    let root = state.directory_tree.root.to_string_lossy();
+    let title = format!(
+        "{prefix}{}",
+        super::path::fit(&root, room.saturating_sub(prefix.len()))
+    );
     let inner = super::chrome::draw_titled_block(
         frame,
         area,
@@ -53,6 +59,7 @@ pub fn draw(frame: &mut Frame<'_>, state: &AppState, theme: &Theme) {
                 state,
                 theme,
                 background,
+                usize::from(inner.width),
             )
         })
         .collect::<Vec<_>>();
@@ -82,6 +89,7 @@ fn entry_item<'a>(
     state: &AppState,
     theme: &Theme,
     background: Style,
+    width: usize,
 ) -> ListItem<'a> {
     let marker = entry_marker(entry, state.workspace.icon_mode);
     let icon_kind = entry_icon_kind(entry.is_directory, entry.expanded);
@@ -96,12 +104,6 @@ fn entry_item<'a>(
     } else {
         entry.name.clone()
     };
-    let label = state
-        .workspace
-        .icon_mode
-        .label(&label, icon_kind)
-        .into_owned();
-
     let mut spans = vec![
         Span::raw("  ".repeat(entry.depth)),
         Span::raw(marker),
@@ -115,20 +117,31 @@ fn entry_item<'a>(
             }),
         ),
         Span::raw(icon.spacer()),
-        Span::styled(
-            label,
-            Style::default().fg(if entry.is_hidden {
-                theme.hidden
-            } else {
-                icon.file_label_color(
-                    &entry.name,
-                    icon_kind,
-                    theme,
-                    state.workspace.color_file_names,
-                )
-            }),
-        ),
     ];
+    let room = width.saturating_sub(spans.iter().map(Span::width).sum::<usize>());
+    let suffix = state
+        .workspace
+        .icon_mode
+        .directory_suffix(&label, icon_kind);
+    let room = room.saturating_sub(suffix.len());
+    let name = if entry.depth == 0 {
+        super::path::fit(&label, room)
+    } else {
+        super::chrome::fit_name(&label, room, entry.is_directory)
+    };
+    spans.push(Span::styled(
+        format!("{name}{suffix}"),
+        Style::default().fg(if entry.is_hidden {
+            theme.hidden
+        } else {
+            icon.file_label_color(
+                &entry.name,
+                icon_kind,
+                theme,
+                state.workspace.color_file_names,
+            )
+        }),
+    ));
     if selected && theme.selected_text != theme.text {
         for span in &mut spans {
             span.style = span.style.fg(theme.selected_text);

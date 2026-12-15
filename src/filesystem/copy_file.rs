@@ -54,7 +54,7 @@ mod platform {
             output
                 .write_all(&buffer[..count])
                 .map_err(|error| error.to_string())?;
-            observer.advance(count as u64);
+            observer.transferred(count as u64);
             #[cfg(test)]
             super::super::faults::check("write", source).map_err(|error| error.to_string())?;
         }
@@ -175,7 +175,7 @@ mod platform {
 
             let delta = transferred.saturating_sub(self.transferred);
             if delta > 0 {
-                self.observer.advance(delta);
+                self.observer.transferred(delta);
                 #[cfg(test)]
                 for step in ["read", "write"] {
                     super::super::faults::check(step, self.source)

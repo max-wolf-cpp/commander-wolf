@@ -35,9 +35,9 @@ Commander Wolf is written in Rust with Ratatui. Its native media engine, **Fox M
 
 ## Features
 
-- **Two independent panels:** separate directories, cursor positions, selections, and scroll positions, with automatic refresh when directory contents change.
+- **Two independent panels:** separate directories, cursor positions, selections, and scroll positions, with automatic refresh when directory contents change. Long paths keep the current folder visible. Symbolic links show their targets and flag broken destinations.
 - **Vim-style controls:** modes, counts, multi-key mappings, a Space leader, incremental search, and a command line with completion and persistent history.
-- **File operations:** copy, move, rename, create, send to the system Trash, or delete permanently, with conflict prompts, background progress, and cancellation.
+- **File operations:** copy, move, rename, create, send to the system Trash, or delete permanently, with conflict prompts, background progress, and cancellation. Copies and cross-filesystem moves show transferred bytes, smoothed speed, and estimated time remaining.
 - **Editable directories:** an Oil-style text buffer for creating, renaming, and deleting multiple entries before reviewing and applying the changes.
 - **Search and navigation:** a recursive glob finder and a lazy directory tree, both with keyboard navigation.
 - **Rich previews:** syntax-highlighted text, metadata, directory and archive listings, images, video thumbnails and playback, and audio playback with a visualizer.

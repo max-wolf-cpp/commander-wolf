@@ -37,6 +37,10 @@ pub(super) fn draw_archive(
                 EntryIconKind::File
             };
             let icon = resolve_for_theme(icon_mode, entry.path.as_str(), icon_kind, theme);
+            let suffix = icon_mode.directory_suffix(&entry.path, icon_kind);
+            let room = usize::from(area.width)
+                .saturating_sub(Span::raw(icon.glyph).width() + icon.spacer().len() + suffix.len());
+            let path = crate::ui::path::fit(&entry.path, room);
             Line::from(vec![
                 Span::styled(
                     icon.glyph,
@@ -44,7 +48,7 @@ pub(super) fn draw_archive(
                 ),
                 Span::raw(icon.spacer()),
                 Span::styled(
-                    icon_mode.label(&entry.path, icon_kind),
+                    format!("{path}{suffix}"),
                     Style::default().fg(icon.file_label_color(
                         &entry.path,
                         icon_kind,
@@ -89,16 +93,12 @@ pub(super) fn draw_directory(
         .iter()
         .take(usize::from(area.height))
         .map(|entry| {
-            let icon_kind = if entry.is_directory {
-                EntryIconKind::Directory
-            } else {
-                EntryIconKind::File
-            };
+            let icon_kind = EntryIconKind::entry(entry.is_directory, entry.link);
             let icon = resolve_for_theme(icon_mode, entry.name.as_str(), icon_kind, theme);
             Line::from(vec![
                 Span::styled(
                     icon.glyph,
-                    Style::default().fg(if entry.is_hidden {
+                    Style::default().fg(if entry.is_hidden && entry.link.is_none() {
                         theme.hidden
                     } else {
                         icon.themed_display_color(icon_kind, theme)

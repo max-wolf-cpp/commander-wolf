@@ -120,7 +120,21 @@ pub(super) fn draw(
         return;
     }
 
-    draw_message(frame, area, fallback_message(state), theme, background);
+    if let LoadState::Ready(metadata) = &state.preview.metadata
+        && let Some(target) = &metadata.target
+    {
+        let target = crate::ui::path::fit(target, usize::from(text_area.width));
+        let lines = vec![
+            Line::styled(metadata.file_type.as_str(), theme.preview_metadata_label),
+            Line::styled(target, theme.preview_metadata_value),
+        ];
+        frame.render_widget(
+            Paragraph::new(lines).centered().style(background),
+            text_area,
+        );
+    } else {
+        draw_message(frame, area, fallback_message(state), theme, background);
+    }
 }
 
 fn fallback_message(state: &AppState) -> &str {

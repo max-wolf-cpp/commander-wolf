@@ -1,6 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
+use std::time::Instant;
+
+mod transfer;
+use transfer::TransferMeter;
 
 use crate::app::{Action, Notification};
 use crate::file_operations::progress::OperationProgress;
@@ -21,6 +25,7 @@ pub(super) struct OperationsRuntime {
 }
 
 struct Running {
+    meter: TransferMeter,
     cancel: Arc<AtomicBool>,
     decision: mpsc::Sender<bool>,
     progress: Arc<Mutex<Option<OperationProgress>>>,
@@ -102,6 +107,7 @@ impl OperationsRuntime {
         match handle {
             Ok(handle) => {
                 self.running = Some(Running {
+                    meter: TransferMeter::default(),
                     cancel,
                     decision,
                     progress,
@@ -133,17 +139,17 @@ impl OperationsRuntime {
     }
 
     pub fn poll(&mut self) -> Vec<Action> {
-        let Some(running) = &self.running else {
+        let Some(running) = &mut self.running else {
             return Vec::new();
         };
 
         let mut actions = Vec::new();
-        if let Some(progress) = running
+        let update = running
             .progress
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .take()
-        {
+            .take();
+        if let Some(progress) = running.meter.poll(update, Instant::now()) {
             actions.push(Action::FileOperationProgressUpdated(progress));
         }
 

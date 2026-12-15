@@ -24,6 +24,12 @@ pub(super) fn entry_item<'a>(
     let icon_kind = entry_icon_kind(entry);
     let icon = resolve_for_theme(overlay.icon_mode, entry.name.as_str(), icon_kind, theme);
     let marked = panel.is_marked(&entry.path);
+    let icon_color = if entry.is_hidden && entry.link.is_none() {
+        theme.hidden
+    } else {
+        icon.themed_display_color(icon_kind, theme)
+    };
+    let link_label = layout.link_label(overlay.icon_mode, entry, icon.glyph);
 
     let mut spans = vec![
         line_number_span(layout.line_numbers, index, panel.selected, theme),
@@ -40,16 +46,11 @@ pub(super) fn entry_item<'a>(
             Style::default().fg(theme.active_title),
         ),
         Span::raw(" "),
-        Span::styled(
-            icon.glyph,
-            Style::default().fg(if entry.is_hidden {
-                theme.hidden
-            } else {
-                icon.themed_display_color(icon_kind, theme)
-            }),
-        ),
-        Span::raw(icon.spacer()),
     ];
+    if link_label.is_none() {
+        spans.push(Span::styled(icon.glyph, icon_color));
+        spans.push(Span::raw(icon.spacer()));
+    }
     let suffix = overlay.icon_mode.directory_suffix(&entry.name, icon_kind);
     let prefix_width = spans.iter().map(Span::width).sum::<usize>();
     let name_width = layout
@@ -80,7 +81,13 @@ pub(super) fn entry_item<'a>(
         }),
     ));
 
-    layout.append(&mut spans, entry, padding, theme.inactive_title);
+    layout.append(
+        &mut spans,
+        entry,
+        padding,
+        theme.inactive_title,
+        link_label.map(|label| (label, icon_color)),
+    );
 
     let selected = active && index == panel.selected;
     let inactive_selected = !active && index == panel.selected && theme.inactive_selected.is_some();
@@ -161,10 +168,11 @@ fn selection_style(
 fn entry_icon_kind(entry: &DirectoryEntry) -> EntryIconKind {
     if entry.is_parent {
         EntryIconKind::Parent
-    } else if entry.is_directory {
-        EntryIconKind::Directory
     } else {
-        EntryIconKind::File
+        EntryIconKind::entry(
+            entry.is_directory,
+            entry.link.as_ref().map(|link| link.status),
+        )
     }
 }
 

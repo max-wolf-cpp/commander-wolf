@@ -29,6 +29,7 @@ mod help;
 mod layout;
 mod operation_progress;
 mod panel;
+mod path;
 mod preview;
 mod rename;
 mod shell;

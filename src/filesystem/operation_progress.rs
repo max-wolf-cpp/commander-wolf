@@ -2,7 +2,7 @@ use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::file_operations::progress::{OperationObserver, OperationProgress};
+use crate::file_operations::progress::{OperationObserver, OperationProgress, TransferProgress};
 use crate::file_operations::{
     FileOperation, FileOperationBatchRequest, FileOperationKind, FileOperationOutcome,
     FileOperationRequest, OperationStatus,
@@ -16,6 +16,12 @@ struct Reporter<'a> {
     root_limit: u64,
     operation_start: u64,
     count_work: bool,
+    planned_bytes: Option<u64>,
+}
+
+struct RootWork {
+    weight: u64,
+    bytes: u64,
 }
 
 #[derive(Default)]
@@ -77,6 +83,7 @@ pub(super) fn execute_sequence_with_progress(
         root_limit: u64::MAX,
         operation_start: 0,
         count_work: true,
+        planned_bytes: Some(0),
     };
     let weights = match reporter.scan_operations(&request.operations) {
         Ok(weights) => weights,
@@ -84,12 +91,13 @@ pub(super) fn execute_sequence_with_progress(
     };
 
     let mut results = SequenceResults::default();
-    for (operation, weight) in request.operations.iter().zip(weights) {
+    for (operation, work) in request.operations.iter().zip(weights) {
         if reporter.check_cancelled().is_err() {
             break;
         }
 
-        reporter.begin_operation(operation, weight);
+        let previously_copied = reporter.copied_bytes();
+        reporter.begin_operation(operation, work.weight);
 
         let outcome = super::operations::execute_operation_observed(
             &FileOperationRequest {
@@ -100,6 +108,11 @@ pub(super) fn execute_sequence_with_progress(
             &mut reporter,
         );
 
+        if operation.kind() == FileOperationKind::Move && outcome.status == OperationStatus::Success
+        {
+            let copied = reporter.copied_bytes().saturating_sub(previously_copied);
+            reporter.exclude_renamed_bytes(work.bytes.saturating_sub(copied));
+        }
         if operation.kind() == FileOperationKind::Trash
             && reporter.progress.kind == FileOperationKind::Delete
             && outcome.status == OperationStatus::Success
@@ -212,7 +225,13 @@ fn scan(path: &Path, kind: FileOperationKind, reporter: &mut Reporter<'_>) -> Re
             weight = weight.saturating_add(scan(&entry.path(), kind, reporter)?);
         }
         Ok(weight)
-    } else if metadata.is_file() && kind != FileOperationKind::Delete {
+    } else if metadata.is_file() && !super::is_link(&metadata) && kind != FileOperationKind::Delete
+    {
+        if matches!(kind, FileOperationKind::Copy | FileOperationKind::Move) {
+            reporter.planned_bytes = reporter
+                .planned_bytes
+                .and_then(|n| n.checked_add(metadata.len()));
+        }
         Ok(metadata.len().max(1))
     } else {
         Ok(1)
@@ -220,30 +239,60 @@ fn scan(path: &Path, kind: FileOperationKind, reporter: &mut Reporter<'_>) -> Re
 }
 
 impl Reporter<'_> {
-    fn scan_operations(&mut self, operations: &[FileOperation]) -> Result<Vec<u64>, String> {
+    fn scan_operation(&mut self, operation: &FileOperation) -> Result<u64, String> {
+        match operation {
+            // The OS moves a directory to Trash as one entry.
+            FileOperation::Trash { .. } => Ok(1),
+            // A merge plan already excludes entries skipped in the conflict dialog.
+            FileOperation::MergeDirectory { entries, .. } => {
+                entries.iter().try_fold(1u64, |weight, entry| {
+                    self.scan_operation(entry)
+                        .map(|next| weight.saturating_add(next))
+                })
+            }
+            _ => operation
+                .source()
+                .map_or(Ok(1), |path| scan(path, operation.kind(), self)),
+        }
+    }
+
+    fn scan_operations(&mut self, operations: &[FileOperation]) -> Result<Vec<RootWork>, String> {
         self.progress.phase = "Scanning".into();
         let mut weights = Vec::with_capacity(operations.len());
         for operation in operations {
-            // The OS moves a directory to Trash as one entry.
-            let weight = match operation {
-                FileOperation::Trash { .. } => Ok(1),
-                _ => operation
-                    .source()
-                    .map_or(Ok(1), |path| scan(path, operation.kind(), self)),
-            };
+            let before = self.planned_bytes.unwrap_or_default();
+            let weight = self.scan_operation(operation);
             if self.cancel.load(Ordering::Relaxed) {
                 return Err("Cancelled before any filesystem changes".into());
             }
 
             // Unreadable entries still go through validation and produce their normal error.
-            weights.push(weight.unwrap_or(1));
+            let weight = weight.unwrap_or_else(|_| {
+                self.planned_bytes = None;
+                1
+            });
+            let bytes = self.planned_bytes.map_or(0, |total| total - before);
+            weights.push(RootWork { weight, bytes });
         }
         self.progress.total = weights
             .iter()
-            .fold(0u64, |sum, weight| sum.saturating_add(*weight))
+            .fold(0u64, |sum, work| sum.saturating_add(work.weight))
             .max(1);
 
         Ok(weights)
+    }
+
+    fn copied_bytes(&self) -> u64 {
+        self.progress.transfer.map_or(0, |transfer| transfer.bytes)
+    }
+
+    // A batch can combine atomic moves with cross-device copies. Only the
+    // filesystem can tell us which entries actually needed copying.
+    fn exclude_renamed_bytes(&mut self, bytes: u64) {
+        self.planned_bytes = self.planned_bytes.map(|total| total.saturating_sub(bytes));
+        if let Some(transfer) = &mut self.progress.transfer {
+            transfer.total = transfer.total.map(|total| total.saturating_sub(bytes));
+        }
     }
 
     fn begin_operation(&mut self, operation: &FileOperation, weight: u64) {
@@ -309,6 +358,32 @@ impl OperationObserver for Reporter<'_> {
         self.progress.file_done = 0;
         self.progress.file_total = size.max(1);
         self.emit();
+    }
+
+    fn begin_transfer(&mut self, path: &Path, size: u64) {
+        // Even a very large move can be an atomic rename. Only the copy path
+        // starts a transfer, including a move that crossed filesystem boundaries.
+        self.progress.transfer.get_or_insert(TransferProgress {
+            bytes: 0,
+            total: self.planned_bytes,
+            bytes_per_second: None,
+        });
+        self.count_work = true;
+        if self.progress.phase != "Copying" {
+            self.progress.phase = "Copying".into();
+        }
+        self.begin_file(path, size.max(1));
+    }
+
+    fn transferred(&mut self, bytes: u64) {
+        if let Some(transfer) = &mut self.progress.transfer {
+            transfer.bytes = transfer.bytes.saturating_add(bytes);
+            if transfer.total.is_some_and(|total| transfer.bytes > total) {
+                // The source grew or the OS included extra streams.
+                transfer.total = None;
+            }
+        }
+        self.advance(bytes);
     }
 
     fn advance(&mut self, bytes: u64) {
@@ -528,6 +603,9 @@ mod tests {
         assert_eq!(outcome.status, OperationStatus::Success);
         let last = updates.last().unwrap();
         assert_eq!(last.total, 512 * 1024 + 7);
+        let transfer = last.transfer.unwrap();
+        assert_eq!(transfer.total, Some(512 * 1024 + 5));
+        assert_eq!(transfer.bytes, 512 * 1024 + 5);
         assert_eq!(last.total_done, last.total);
         assert!(updates.iter().any(|progress| progress.file_done > 0));
         // Windows chooses native callback granularity, potentially copying a small file at once.
@@ -585,6 +663,101 @@ mod tests {
     }
 
     #[test]
+    fn cross_device_move_reports_only_copied_bytes_including_during_cleanup() {
+        let root = TestDirectory::new();
+        let source = root.0.join("source");
+        let destination = root.0.join("destination");
+        fs::create_dir(&source).unwrap();
+        fs::write(source.join("empty"), []).unwrap();
+        fs::write(source.join("data"), "payload").unwrap();
+        fs::write(root.0.join("local"), "atomic rename").unwrap();
+        let request = request(
+            &root.0,
+            vec![
+                FileOperation::Move {
+                    source: root.0.join("local"),
+                    destination: root.0.join("renamed"),
+                    overwrite: false,
+                },
+                FileOperation::Move {
+                    source: source.clone(),
+                    destination: destination.clone(),
+                    overwrite: false,
+                },
+            ],
+        );
+        let mut updates = Vec::new();
+        let outcome = crate::filesystem::faults::with(
+            |step, path| {
+                if step == "move" && path.ends_with("destination") {
+                    Err(std::io::ErrorKind::CrossesDevices.into())
+                } else {
+                    Ok(())
+                }
+            },
+            || {
+                execute_batch_with_progress(&request, &AtomicBool::new(false), &mut |update| {
+                    updates.push(update)
+                })
+            },
+        );
+        assert_eq!(
+            outcome.status,
+            OperationStatus::Success,
+            "{}",
+            outcome.message
+        );
+        assert!(
+            updates
+                .iter()
+                .any(|p| p.phase == "Copying" && p.transfer.is_some())
+        );
+        let mut cleanup = updates
+            .iter()
+            .filter(|p| p.phase == "Removing source")
+            .peekable();
+        assert!(cleanup.peek().is_some());
+        assert!(cleanup.all(|p| {
+            p.transfer
+                .is_some_and(|t| t.total == Some(7) && t.bytes == 7)
+        }));
+        assert!(!source.exists());
+        assert_eq!(fs::read(destination.join("data")).unwrap(), b"payload");
+    }
+
+    #[test]
+    fn merge_totals_exclude_skipped_entries() {
+        let root = TestDirectory::new();
+        let source = root.0.join("source");
+        let destination = root.0.join("destination");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&destination).unwrap();
+        fs::write(source.join("skipped"), "not in the plan").unwrap();
+        fs::write(source.join("copied"), "abc").unwrap();
+        let request = request(
+            &root.0,
+            vec![FileOperation::MergeDirectory {
+                entries: vec![FileOperation::Copy {
+                    source: source.join("copied"),
+                    destination: destination.join("copied"),
+                    overwrite: false,
+                }],
+                source,
+                destination,
+                transfer: crate::file_operations::DirectoryTransfer::Copy,
+            }],
+        );
+        let mut last = None;
+        let outcome = execute_batch_with_progress(&request, &AtomicBool::new(false), &mut |p| {
+            last = p.transfer
+        });
+        assert_eq!(outcome.status, OperationStatus::Success);
+        let transfer = last.unwrap();
+        assert_eq!(transfer.bytes, 3);
+        assert_eq!(transfer.total, Some(3));
+    }
+
+    #[test]
     fn same_device_moves_and_deletes_reach_complete_totals() {
         let root = TestDirectory::new();
         let source = root.0.join("source");
@@ -610,6 +783,7 @@ mod tests {
             assert_eq!(outcome.status, OperationStatus::Success);
             let last = last.unwrap();
             assert_eq!(last.total_done, last.total);
+            assert!(last.transfer.is_none());
         }
         assert!(!source.exists() && !destination.exists());
     }

@@ -578,6 +578,7 @@ fn conflict_fixture() -> AppState {
         permissions: "Read/write".into(),
         extension: None,
         hard_links: None,
+        target: None,
     };
     let refresh = [PanelId::Left, PanelId::Right].map(|panel| PanelRefreshRequest {
         panel,

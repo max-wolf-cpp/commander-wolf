@@ -142,8 +142,8 @@ fn target_line(path: &std::path::Path, width: Option<u16>) -> Line<'static> {
     let shown = if let Some(width) = width
         && usize::from(width) <= Line::raw(text.as_ref()).width()
     {
-        let tail = crate::ui::chrome::visible_tail(&text, usize::from(width.saturating_sub(2)));
-        format!(" …{tail}")
+        let compact = crate::ui::path::fit(&text, usize::from(width.saturating_sub(1)));
+        format!(" {compact}")
     } else {
         format!(" {text}")
     };

@@ -4,7 +4,7 @@ use ratatui::text::Span;
 use crate::file_time::{TimeFormat, format_utc};
 use crate::icons::IconMode;
 use crate::ui::file_info::{SizeFormat, format_size};
-use crate::workspace::{DirectoryEntry, LineNumberMode, PanelColumns};
+use crate::workspace::{DirectoryEntry, LineNumberMode, LinkStatus, PanelColumns};
 
 const SIZE: usize = 11;
 const SHORT_SIZE: usize = 5;
@@ -68,12 +68,36 @@ impl RowLayout {
         }
     }
 
+    // When icons are off, let the otherwise empty size column carry the marker
+    // so link names stay aligned with ordinary entries.
+    pub fn link_label(
+        self,
+        mode: IconMode,
+        entry: &DirectoryEntry,
+        glyph: &'static str,
+    ) -> Option<&'static str> {
+        if mode != IconMode::None || self.size == 0 {
+            return None;
+        }
+        let link = entry.link.as_deref()?;
+        Some(if self.size == SHORT_SIZE {
+            match link.status {
+                LinkStatus::Valid => "link",
+                LinkStatus::Broken => "!link",
+                LinkStatus::Unavailable => "link?",
+            }
+        } else {
+            glyph
+        })
+    }
+
     pub fn append(
         self,
         spans: &mut Vec<Span<'_>>,
         entry: &DirectoryEntry,
         padding: usize,
         color: Color,
+        link_label: Option<(&str, Color)>,
     ) {
         if entry.is_parent || (self.size == 0 && self.modified == 0) {
             return;
@@ -81,7 +105,9 @@ impl RowLayout {
 
         spans.push(Span::raw(" ".repeat(padding)));
         if self.size != 0 {
-            let size = if entry.is_directory {
+            let size = if let Some((label, _)) = link_label {
+                label.to_owned()
+            } else if entry.is_directory {
                 "<DIR>".to_owned()
             } else {
                 let format = if self.size == SHORT_SIZE {
@@ -96,7 +122,7 @@ impl RowLayout {
             };
             spans.push(Span::styled(
                 format!("{size:>width$}", width = self.size + GAP),
-                color,
+                link_label.map_or(color, |(_, accent)| accent),
             ));
         }
 

@@ -36,6 +36,7 @@ fn long_metadata_paths_wrap_under_the_value_in_panels_and_finder() {
                     permissions: "Read/write".into(),
                     extension: Some("zip".into()),
                     hard_links: Some(1),
+                    target: None,
                 });
                 let preview = if finder_open {
                     finder_preview_layout(state.terminal_size.area())
@@ -399,11 +400,13 @@ fn directory_preview_draws_icons_and_uses_an_explicit_empty_state() {
     state.preview.directory = LoadState::Ready(DirectoryPreview {
         entries: vec![
             DirectoryPreviewEntry {
+                link: None,
                 is_hidden: false,
                 name: "Source".into(),
                 is_directory: true,
             },
             DirectoryPreviewEntry {
+                link: None,
                 is_hidden: false,
                 name: "README.md".into(),
                 is_directory: false,

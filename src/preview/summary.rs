@@ -102,6 +102,12 @@ fn append_document_rows(rows: &mut Vec<MetadataRow>, document: &DocumentPreview)
 }
 
 fn replace_file_type(rows: &mut [MetadataRow], file_type: &str) {
+    if rows
+        .iter()
+        .any(|row| matches!(row, MetadataRow::Field { label, .. } if label == "Target"))
+    {
+        return;
+    }
     if let Some(MetadataRow::Field { value, .. }) = rows
         .iter_mut()
         .find(|row| matches!(row, MetadataRow::Field { label, .. } if label == "Type"))

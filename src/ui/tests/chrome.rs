@@ -162,6 +162,7 @@ fn compact_frames_and_content_separators_use_independent_styles() {
                 permissions: "read/write".into(),
                 extension: Some("txt".into()),
                 hard_links: None,
+                target: None,
             });
             let mut terminal = Terminal::new(TestBackend::new(100, 50)).unwrap();
             for footer in [UiStyle::Framed, UiStyle::Compact] {
@@ -252,6 +253,7 @@ fn separator_off_leaves_frames_and_clears_dividers() {
         permissions: "read/write".into(),
         extension: Some("txt".into()),
         hard_links: None,
+        target: None,
     });
     let layout = resolve_layout_with_styles(
         state.terminal_size.area(),

@@ -8,7 +8,9 @@ use crate::icons::IconMode;
 
 pub use navigation::{SelectionMotion, apply_selection_motion};
 pub use options::{LineNumberMode, PanelColumns, PanelStyle, WorkspaceOptions};
-pub use panel::{DirectoryEntry, DirectorySnapshot, FileAttributes, PanelState};
+pub use panel::{
+    DirectoryEntry, DirectorySnapshot, FileAttributes, LinkInfo, LinkStatus, PanelState,
+};
 pub use sort::{PanelSort, SortKey, SortOrder};
 pub use viewport::ViewportState;
 

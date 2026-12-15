@@ -8,7 +8,7 @@ use crate::filesystem::metadata::grouped_integer;
 use crate::theme::Theme;
 use crate::ui::chrome::draw_separator;
 use crate::ui::file_info::{SizeFormat, attribute_spans, format_size};
-use crate::workspace::DirectoryEntry;
+use crate::workspace::{DirectoryEntry, LinkStatus};
 
 const FULL_DATES: u16 = 27; // "Modified  DD.MM.YY HH:MM:SS"
 const SHORT_DATES: u16 = 18; // "Mod DD.MM.YY HH:MM"
@@ -37,6 +37,35 @@ pub(super) fn draw(
     let label = background.fg(theme.inactive_title);
     let bold = background.fg(theme.text).add_modifier(Modifier::BOLD);
     let attributes = attribute_spans(entry.map(|item| item.attributes).unwrap_or_default(), theme);
+
+    if let Some(link) = entry.and_then(|item| item.link.as_deref()) {
+        let (caption, short, color) = match link.status {
+            LinkStatus::Valid => ("Target", "->", theme.inactive_title),
+            LinkStatus::Broken => ("Broken", "!>", theme.error),
+            LinkStatus::Unavailable => ("Unknown", "?>", theme.dialog_warning),
+        };
+        let caption = if first.width < 28 { short } else { caption };
+        let room = usize::from(first.width).saturating_sub(caption.len() + 6);
+        let target = link.target_text();
+        let path = crate::ui::path::fit(&target, room);
+        let line = Line::from(vec![
+            Span::styled(caption, color),
+            Span::raw(" "),
+            Span::styled(path, bold),
+        ]);
+        frame.render_widget(line, first);
+        frame.render_widget(Line::from(attributes).right_aligned(), first);
+        draw_dates(
+            frame,
+            Rect {
+                height: inner.height - 2,
+                ..second
+            },
+            entry,
+            theme,
+        );
+        return;
+    }
 
     if inner.height == 4 {
         let size = size_text(entry, first.width - 5);
@@ -82,16 +111,34 @@ pub(super) fn draw(
 }
 
 fn draw_dates(frame: &mut Frame<'_>, area: Rect, entry: Option<&DirectoryEntry>, theme: &Theme) {
-    let (modified, created, format, cells) = if area.width >= FULL_DATES {
+    let horizontal = area.height == 1;
+    let width = if horizontal {
+        (area.width - 1) / 2
+    } else {
+        area.width
+    };
+    let (modified, created, format, cells) = if width >= FULL_DATES {
         ("Modified", "Created", TimeFormat::DateAndSeconds, 17)
+    } else if width < SHORT_DATES {
+        ("M", "C", TimeFormat::DateAndMinutes, 14)
     } else {
         ("Mod", "Cre", TimeFormat::DateAndMinutes, 14)
     };
-    for (y, caption, time) in [
-        (area.y, modified, entry.and_then(|item| item.modified)),
-        (area.y + 1, created, entry.and_then(|item| item.created)),
+    for (x, y, caption, time) in [
+        (
+            area.x,
+            area.y,
+            modified,
+            entry.and_then(|item| item.modified),
+        ),
+        (
+            area.right() - width,
+            area.bottom() - 1,
+            created,
+            entry.and_then(|item| item.created),
+        ),
     ] {
-        let rect = Rect::new(area.x, y, area.width - cells, 1);
+        let rect = Rect::new(x, y, width - cells, 1);
         frame.render_widget(Span::styled(caption, theme.inactive_title), rect);
         let timestamp = time
             .and_then(|time| format_utc(time, format))

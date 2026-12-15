@@ -150,6 +150,7 @@ pub(super) fn draw_borderless_title(
         .saturating_sub(left_width)
         .saturating_sub(right_width);
     if center_width > 0 {
+        let title = super::path::fit(title, usize::from(center_width.saturating_sub(2)));
         frame.render_widget(
             Paragraph::new(format!("  {title}")).style(bold_if(
                 Style::default().fg(title_text_color).bg(title_background),

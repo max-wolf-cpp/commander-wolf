@@ -271,6 +271,7 @@ mod tests {
                 permissions: "Read/write".into(),
                 extension: Some("flac".into()),
                 hard_links: None,
+                target: None,
             }),
             media: LoadState::Ready(MediaMetadata {
                 kind: PreviewKind::Audio,
@@ -312,6 +313,7 @@ mod tests {
                 permissions: "Read/write".into(),
                 extension: Some("epub".into()),
                 hard_links: None,
+                target: None,
             }),
             document: LoadState::Ready(DocumentPreview {
                 format: DocumentFormat::Epub,

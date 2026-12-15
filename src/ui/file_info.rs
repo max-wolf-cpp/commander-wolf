@@ -7,6 +7,7 @@ use crate::workspace::FileAttributes;
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub(super) enum SizeFormat {
     Column,
+    Rate,
     Short,
     Status,
 }
@@ -38,6 +39,7 @@ pub(super) fn format_size(bytes: u64, format: SizeFormat) -> String {
 
     match format {
         SizeFormat::Column => format!("{value:.2} {prefix}iB"),
+        SizeFormat::Rate => format!("{value:.1} {prefix}iB"),
         SizeFormat::Short if value < 99.95 => format!("{value:.1}{prefix}"),
         SizeFormat::Short => format!("{value:.0}{prefix}"),
         SizeFormat::Status => {

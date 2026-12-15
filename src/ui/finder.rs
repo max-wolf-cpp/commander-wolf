@@ -1,5 +1,3 @@
-use std::borrow::Cow;
-
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Margin, Rect};
 use ratatui::style::{Modifier, Style};
@@ -250,7 +248,10 @@ fn result_item<'a>(
             super::blend_color(theme.hidden, theme.inactive_title, 1.0 / 3.0)
         };
         line.push_span("  ");
-        line.push_span(Span::styled(fit_parent(parent, parent_width), parent_color));
+        line.push_span(Span::styled(
+            super::path::fit(parent, parent_width),
+            parent_color,
+        ));
     }
 
     if selected && theme.selected_text != theme.text {
@@ -264,16 +265,6 @@ fn result_item<'a>(
     } else {
         background.fg(theme.text)
     })
-}
-
-fn fit_parent(parent: &str, width: usize) -> Cow<'_, str> {
-    if parent.width() <= width {
-        return Cow::Borrowed(parent);
-    }
-
-    let tail = visible_tail(parent, width - 1);
-    let suffix = tail.find('/').map_or(tail, |slash| &tail[slash..]);
-    Cow::Owned(format!("…{suffix}"))
 }
 
 fn draw_input(

@@ -1,4 +1,5 @@
 use crate::theme::{Rgb, Theme};
+use crate::workspace::LinkStatus;
 
 mod catalog;
 mod colors;
@@ -19,6 +20,7 @@ pub enum EntryIconKind {
     Parent,
     Directory,
     DirectoryOpen,
+    Link(LinkStatus),
     File,
     New,
 }
@@ -81,6 +83,14 @@ impl IconMode {
 }
 
 impl EntryIconKind {
+    pub(crate) fn entry(directory: bool, link: Option<LinkStatus>) -> Self {
+        match link {
+            Some(status) => Self::Link(status),
+            None if directory => Self::Directory,
+            None => Self::File,
+        }
+    }
+
     const fn is_directory(self) -> bool {
         matches!(self, Self::Parent | Self::Directory | Self::DirectoryOpen)
     }
@@ -94,6 +104,9 @@ fn resolve_variant(mode: IconMode, name: &str, kind: EntryIconKind, light: bool)
                 EntryIconKind::Parent => "↩",
                 EntryIconKind::Directory => "🗀",
                 EntryIconKind::DirectoryOpen => "🗁",
+                EntryIconKind::Link(LinkStatus::Valid) => "↗",
+                EntryIconKind::Link(LinkStatus::Broken) => "↯",
+                EntryIconKind::Link(LinkStatus::Unavailable) => "?",
                 EntryIconKind::File => "🗎",
                 EntryIconKind::New => "+",
             },
@@ -102,7 +115,12 @@ fn resolve_variant(mode: IconMode, name: &str, kind: EntryIconKind, light: bool)
                 .flatten(),
         },
         IconMode::None => ResolvedIcon {
-            glyph: "",
+            glyph: match kind {
+                EntryIconKind::Link(LinkStatus::Valid) => "[link]",
+                EntryIconKind::Link(LinkStatus::Broken) => "[broken]",
+                EntryIconKind::Link(LinkStatus::Unavailable) => "[link?]",
+                _ => "",
+            },
             color: (kind == EntryIconKind::File)
                 .then(|| catalog().file_icon(name, light).color)
                 .flatten(),
@@ -112,6 +130,14 @@ fn resolve_variant(mode: IconMode, name: &str, kind: EntryIconKind, light: bool)
 
 fn resolve_nerd_font(name: &str, kind: EntryIconKind, light: bool) -> ResolvedIcon {
     match kind {
+        EntryIconKind::Link(status) => ResolvedIcon {
+            glyph: match status {
+                LinkStatus::Valid => "",
+                LinkStatus::Broken => "",
+                LinkStatus::Unavailable => "",
+            },
+            color: None,
+        },
         EntryIconKind::Parent => ResolvedIcon {
             glyph: "󰁯",
             color: None,

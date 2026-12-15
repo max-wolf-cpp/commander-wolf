@@ -4,6 +4,36 @@ use super::*;
 use crate::theme::FileColorPolicy;
 
 #[test]
+fn links_have_distinct_markers_even_without_a_file_extension_or_color() {
+    let mut theme = Theme::emergency_monochrome();
+    theme.error = Color::Red;
+    theme.dialog_warning = Color::Yellow;
+    for mode in [IconMode::NerdFont, IconMode::Unicode, IconMode::None] {
+        let glyphs = [
+            LinkStatus::Valid,
+            LinkStatus::Broken,
+            LinkStatus::Unavailable,
+        ]
+        .map(|status| {
+            let kind = EntryIconKind::Link(status);
+            let icon = resolve_for_theme(mode, "shortcut", kind, &theme);
+            assert!(!icon.glyph.is_empty());
+            if status == LinkStatus::Broken {
+                assert_eq!(icon.themed_display_color(kind, &theme), Color::Red);
+                assert_eq!(
+                    icon.file_label_color("shortcut", kind, &theme, false),
+                    Color::Red
+                );
+            }
+            icon.glyph
+        });
+        assert_ne!(glyphs[0], glyphs[1]);
+        assert_ne!(glyphs[0], glyphs[2]);
+        assert_ne!(glyphs[1], glyphs[2]);
+    }
+}
+
+#[test]
 fn original_devicons_policy_uses_source_rgb_even_with_terminal_default_text() {
     let mut theme = Theme::emergency_monochrome();
     theme.text = Color::Reset;

@@ -65,6 +65,67 @@ fn info_rows(state: &AppState, theme: &Theme) -> [Vec<String>; 2] {
 }
 
 #[test]
+fn panel_titles_keep_the_drive_and_current_directory_in_every_layout() {
+    let mut state = info_state(108);
+    let path = "D:/Repositories/very-long-owner-and-project-name/crates/wolf";
+    state.workspace.active_mut().directory = path.into();
+    for style in [
+        PanelStyle::Framed,
+        PanelStyle::Borderless,
+        PanelStyle::Compact,
+    ] {
+        state.workspace.panel_style = style;
+        let mut terminal = Terminal::new(TestBackend::new(108, 24)).unwrap();
+        terminal
+            .draw(|frame| draw(frame, &state, &Theme::emergency_monochrome()))
+            .unwrap();
+        let buffer = terminal.backend().buffer();
+        let row: String = (0..54).map(|x| buffer[(x, 0)].symbol()).collect();
+        assert!(row.contains("D:/Repositories/…/crates/wolf"), "{row}");
+        assert_eq!(state.workspace.active().directory, PathBuf::from(path));
+    }
+}
+
+#[test]
+fn links_have_distinct_markers_and_use_the_existing_info_rows() {
+    use crate::workspace::{LinkInfo, LinkStatus};
+    let theme = Theme::emergency_monochrome();
+    for (status, label, marker) in [
+        (LinkStatus::Valid, "Target", "[link]"),
+        (LinkStatus::Broken, "Broken", "[broken]"),
+        (LinkStatus::Unavailable, "Unknown", "[link?]"),
+    ] {
+        let mut state = info_state(120);
+        state.workspace.icon_mode = IconMode::None;
+        state.workspace.active_mut().entries[0].link = Some(Box::new(LinkInfo {
+            status,
+            target: Some("../path with spaces/file.rs".into()),
+        }));
+        let [left, _] = info_rows(&state, &theme);
+        assert!(left[1].contains(&format!("{label} ../path with spaces/file.rs")));
+        assert!(left[1].contains("---A"));
+        assert!(left[2].contains("29.02.24") && left[2].contains("01.01.70"));
+        let mut terminal = Terminal::new(TestBackend::new(120, 24)).unwrap();
+        terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
+        assert!(buffer_text(terminal.backend().buffer()).contains(&format!("{marker} Cargo.toml")));
+        state.workspace.columns.size = true;
+        terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
+        let row: String = (0..60)
+            .map(|x| terminal.backend().buffer()[(x, 1)].symbol())
+            .collect();
+        assert!(row.contains("Cargo.toml"), "{row}");
+        assert!(
+            row.find("Cargo.toml").unwrap() < row.find(marker).unwrap(),
+            "{row}"
+        );
+        state.terminal_size.columns = 44;
+        let [left, _] = info_rows(&state, &theme);
+        assert!(left[1].contains("---A"));
+        assert!(left[2].contains("29.02.24") && left[3].contains("01.01.70"));
+    }
+}
+
+#[test]
 fn panel_info_follows_each_cursor_even_with_list_columns_hidden() {
     let mut state = info_state(120);
     let theme = Theme::emergency_monochrome();
@@ -313,6 +374,7 @@ fn file_presentation_is_consistent_across_lists_and_icon_modes() {
                                 entries: entries
                                     .iter()
                                     .map(|entry| DirectoryPreviewEntry {
+                                        link: None,
                                         name: entry.name.clone(),
                                         is_directory: entry.is_directory,
                                         is_hidden: entry.is_hidden,

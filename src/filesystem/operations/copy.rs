@@ -129,7 +129,7 @@ fn copy_to_staging(
     }
 
     if metadata.is_file() {
-        observer.begin_file(source, metadata.len().max(1));
+        observer.begin_transfer(source, metadata.len());
         let copy = crate::filesystem::copy_file::copy(source, staging, &metadata, observer);
         copy.map_err(|error| {
             format!(

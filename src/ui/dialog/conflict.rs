@@ -226,6 +226,33 @@ fn append_path(
         .len()
         .max(first);
 
+    // Use the shared path layout only when the distinguishing component survives.
+    if path.width() > width
+        && let Some((head, tail)) = crate::ui::path::sections(path, width)
+    {
+        if last <= head.len() {
+            append_highlight(
+                line,
+                &path[..first],
+                &path[first..last],
+                &format!("{}…{tail}", &head[last..]),
+                colors,
+            );
+            return;
+        }
+        let tail_start = path.len() - tail.len();
+        if first >= tail_start {
+            append_highlight(
+                line,
+                &format!("{head}…{}", &path[tail_start..first]),
+                &path[first..last],
+                &path[last..],
+                colors,
+            );
+            return;
+        }
+    }
+
     // Prefer the filename end, but keep the first difference even inside a long component.
     let (start, end) = if path.width() <= width {
         (0, path.len())
@@ -245,20 +272,30 @@ fn append_path(
     let last = last.clamp(first, end);
     let prefix = if start > 0 { "…" } else { "" };
     let suffix = if end < path.len() { "…" } else { "" };
+    append_highlight(
+        line,
+        &format!("{prefix}{}", &path[start..first]),
+        &path[first..last],
+        &format!("{}{suffix}", &path[last..end]),
+        colors,
+    );
+}
+
+fn append_highlight(
+    line: &mut Line<'static>,
+    head: &str,
+    difference: &str,
+    tail: &str,
+    colors: DialogColors,
+) {
+    line.push_span(Span::styled(head.to_owned(), colors.secondary));
     line.push_span(Span::styled(
-        format!("{prefix}{}", &path[start..first]),
-        colors.secondary,
-    ));
-    line.push_span(Span::styled(
-        path[first..last].to_owned(),
+        difference.to_owned(),
         Style::default()
             .fg(colors.accent)
             .add_modifier(Modifier::BOLD),
     ));
-    line.push_span(Span::styled(
-        format!("{}{suffix}", &path[last..end]),
-        colors.secondary,
-    ));
+    line.push_span(Span::styled(tail.to_owned(), colors.secondary));
 }
 
 fn actions(
