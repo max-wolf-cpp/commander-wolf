@@ -37,6 +37,11 @@ pub enum Action {
     },
     ToggleActivePanel,
     OpenParent,
+    OpenAncestor {
+        levels: usize,
+    },
+    OpenRoot,
+    SyncPanels,
     OpenSelected,
     OpenSelectedFile,
     RevealSelectedInFileManager,

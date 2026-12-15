@@ -1,6 +1,60 @@
 use super::*;
 
 #[test]
+fn shipped_parent_and_root_mappings_consume_counts_and_leave_gg_available() {
+    use crate::app::Action;
+    use crate::workspace::SelectionMotion;
+
+    let runtime = ConfigRuntime::build(&paths(Path::new("test")), None).unwrap();
+    let maps = runtime.keymaps();
+    let mut resolver = KeyResolver::default();
+    let mut press = |character| {
+        resolver.resolve(
+            &maps,
+            InputContext::Normal,
+            KeyChord {
+                code: KeyCode::Char(character),
+                modifiers: KeyModifiers::NONE,
+            },
+        )
+    };
+
+    for (keys, expected) in [
+        ("h", Action::OpenParent),
+        ("2h", Action::OpenAncestor { levels: 2 }),
+        ("15h", Action::OpenAncestor { levels: 15 }),
+        ("gh", Action::OpenRoot),
+        (
+            "gg",
+            Action::Select {
+                motion: SelectionMotion::First,
+                count: None,
+            },
+        ),
+    ] {
+        let mut sequence = keys.chars();
+        let last = sequence.next_back().unwrap();
+        for prefix in sequence {
+            assert!(
+                matches!(press(prefix), ResolveOutcome::Pending(_)),
+                "{keys}"
+            );
+        }
+
+        let ResolveOutcome::Command(invocation) = press(last) else {
+            panic!("expected a command for {keys}");
+        };
+        assert_eq!(
+            runtime
+                .dispatch(&invocation.id, invocation.arguments, invocation.count)
+                .unwrap(),
+            CommandDispatch::Actions(vec![expected]),
+            "{keys}"
+        );
+    }
+}
+
+#[test]
 fn shipped_archive_leader_mappings_dispatch() {
     use crate::app::Action;
     let runtime = ConfigRuntime::build(&paths(Path::new("test")), None).unwrap();

@@ -48,21 +48,21 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
             effects.extend(prepare_selected(state));
             effects
         }
-        Action::OpenParent => {
-            let panel = state.workspace.active_panel;
-            let current = state.workspace.active().directory.clone();
-            current
-                .parent()
-                .map(ToOwned::to_owned)
-                .map_or_else(Vec::new, |parent| {
-                    let mut effects = stop_video(state);
-                    effects.push(Effect::LoadDirectory {
-                        panel,
-                        path: parent,
-                        preferred: Some(current),
-                    });
-                    effects
-                })
+        Action::OpenParent => open_ancestor(state, 1),
+        Action::OpenAncestor { levels } => open_ancestor(state, levels),
+        Action::OpenRoot => open_ancestor(state, usize::MAX),
+        Action::SyncPanels => {
+            let other = state.workspace.active_panel.other();
+            let directory = &state.workspace.active().directory;
+            if state.workspace.panel(other).directory == *directory {
+                return Vec::new();
+            }
+
+            vec![Effect::LoadDirectory {
+                panel: other,
+                path: directory.clone(),
+                preferred: None,
+            }]
         }
         Action::OpenSelected => {
             let selected = state.workspace.active().selected_entry().cloned();
@@ -108,6 +108,34 @@ pub(super) fn update(state: &mut AppState, action: Action) -> Vec<Effect> {
         }
         _ => unreachable!("dispatcher routed an unsupported action to workspace"),
     }
+}
+
+fn open_ancestor(state: &mut AppState, levels: usize) -> Vec<Effect> {
+    let mut target = state.workspace.active().directory.as_path();
+    let mut child = None;
+
+    // Walk path components only. The last step identifies the row to focus.
+    for parent in target.ancestors().skip(1).take(levels) {
+        if parent.as_os_str().is_empty() {
+            break;
+        }
+
+        child = Some(target);
+        target = parent;
+    }
+
+    let Some(child) = child else {
+        return Vec::new();
+    };
+
+    let load = Effect::LoadDirectory {
+        panel: state.workspace.active_panel,
+        path: target.to_path_buf(),
+        preferred: Some(child.to_path_buf()),
+    };
+    let mut effects = stop_video(state);
+    effects.push(load);
+    effects
 }
 
 fn set_panel_sort(state: &mut AppState, sort: PanelSort) -> Vec<Effect> {

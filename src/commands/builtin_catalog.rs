@@ -148,7 +148,17 @@ const PANEL_NAVIGATION: &[BuiltinDefinition] = &[
     (
         "panel.open_parent",
         BuiltinCommand::PanelOpenParent,
-        "Open the active panel parent directory",
+        "Go up one or more directory levels in the active panel",
+    ),
+    (
+        "panel.open_root",
+        BuiltinCommand::PanelOpenRoot,
+        "Go to the root of the active drive, share, or filesystem",
+    ),
+    (
+        "panel.sync",
+        BuiltinCommand::PanelSync,
+        "Open the active directory in the other panel",
     ),
     (
         "panel.open_selected",

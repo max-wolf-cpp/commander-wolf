@@ -67,6 +67,9 @@ fn update_action(state: &mut AppState, action: Action) -> Vec<Effect> {
         | Action::DirectoryLoadFailed { .. }
         | Action::ToggleActivePanel
         | Action::OpenParent
+        | Action::OpenAncestor { .. }
+        | Action::OpenRoot
+        | Action::SyncPanels
         | Action::OpenSelected
         | Action::ChangeDirectory(..)
         | Action::ToggleHidden

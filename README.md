@@ -191,7 +191,9 @@ The default leader is **Space**. Press the keys in a sequence one after another;
 | `?` | Show all active key bindings |
 | `Tab` | Switch panels |
 | `j` / `k`, Down / Up | Move; counts such as `10j` are supported |
-| `h` / `l` | Parent directory / enter directory |
+| `h` / `l` | Go up / enter a directory. Use `2h` to go up two levels |
+| `gh` / `:root` | Go to the drive, share, or filesystem root |
+| `:sync` | Open the active directory in the other panel and keep focus here |
 | `gg` / `G` | First / last entry |
 | Enter | Enter a directory, view an image, or open a file externally |
 | Space, `s` / `v` | Toggle a mark / begin visual selection |

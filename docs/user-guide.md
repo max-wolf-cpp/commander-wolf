@@ -25,7 +25,9 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `gg` / `G` | Select the first / last entry; `Ngg` and `NG` select absolute line `N` |
 | `zz` | Center the selected entry when possible |
 | `H`, `M`, `L` | Move to the top scroll boundary, middle, or bottom scroll boundary |
-| `h` | Open the parent directory |
+| `h` / `Nh` | Go up one level or `N` levels, e.g. `2h` or `5h` |
+| `gh` / `:root` | Go to the drive, share, or filesystem root |
+| `:sync` | Open the active directory in the other panel without switching focus |
 | `l` | Enter the selected directory; files are ignored |
 | Enter | Enter the selected directory, show a supported image internally, or open another file with its configured application |
 | `<Space>oe` | Reveal the selected file or open the selected directory in the system file manager |
@@ -72,6 +74,10 @@ These defaults are shipped as Lua and can be replaced or removed by user configu
 | `:q`, `q` | Exit |
 
 The panels always divide the available workspace 50/50 and retain independent directories, selections, marks, and scroll positions. Both start at the supplied path. A `●` marker identifies every manually marked file or directory; the synthetic `..` entry cannot be marked. `v` enters `VISUAL` mode and highlights the contiguous range between its fixed anchor and the moving cursor. Normal Vim motions and counts extend or shrink that range. Esc drops only the visual range and keeps the cursor and manual marks. Copy, move, and delete use the union of the visual range and manual marks, or the current entry when neither exists. Starting a copy or move returns to `NORMAL`; accepted deletion does the same, while cancelling its confirmation returns to `VISUAL`. A batch attempts every independent item, refreshes the panels once, and clears manual marks after completion. Directories sort before files, a synthetic `..` entry is shown away from a filesystem root, and the default relative line numbering reserves four columns. The built-in Mocha theme follows Catppuccin's `LineNr` and `CursorLine` treatment: ordinary numbers use Surface1, the current number uses a Green accent, and the selected row uses the Mocha cursor-line blend. Terminal resize stops playback, clears the old media region, redraws the layout, and prepares the selected preview for the new viewport.
+
+In normal mode, `2h` from `projects/wolf/src/app` opens `projects/wolf` with the cursor on `src`. Only the destination directory is loaded. A count larger than the remaining depth stops at the same root as `gh` or `:root`. On Windows this is the current drive or UNC share. On Linux and macOS it is `/`. At the root, these commands leave the panel unchanged.
+
+`:sync` opens the active panel's current directory in the other panel once. It preserves the active cursor, marks, and focus. The other panel keeps its own sort order. If both panels already show the same directory, both keep their positions and marks. Subsequent navigation stays independent. The Lua command IDs are `panel.open_parent`, `panel.open_root`, and `panel.sync`.
 
 Each panel starts in alphabetical order. Use `:sort date desc` for newest first or `:sort size desc` for largest first. Omitting the direction selects ascending order (A to Z, oldest first, or smallest first). The cursor stays on the same entry and marks follow the files. Each panel keeps its order when you change directories, toggle hidden files, or refresh. Commands affect only the current session.
 
@@ -181,6 +187,8 @@ Available file commands are:
 
 ```text
 :cd <path>              change only the active panel directory
+:root                   go to the drive, share, or filesystem root
+:sync                   open the active directory in the other panel
 :refresh                reload both panels
 :reveal                 reveal the selected entry in the system file manager
 :editor [program ...]    open the active panel root in a text editor

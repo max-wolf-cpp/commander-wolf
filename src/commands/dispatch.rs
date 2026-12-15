@@ -41,7 +41,12 @@ pub(super) fn builtin_action(
         PanelToggleActive => Action::ToggleActivePanel,
         PanelToggleHidden => Action::ToggleHidden,
         PanelSetSort => panel_sort(invocation)?,
-        PanelOpenParent => Action::OpenParent,
+        PanelOpenParent => match count {
+            Some(levels) if levels > 1 => Action::OpenAncestor { levels },
+            _ => Action::OpenParent,
+        },
+        PanelOpenRoot => Action::OpenRoot,
+        PanelSync => Action::SyncPanels,
         PanelOpenSelected => Action::OpenSelected,
         FileOpenSelected => Action::OpenSelectedFile,
         FileRevealSelected => Action::RevealSelectedInFileManager,
@@ -231,6 +236,8 @@ fn validate_argument_policy(
     }
 
     let usage = match command {
+        BuiltinCommand::PanelOpenRoot => ":root",
+        BuiltinCommand::PanelSync => ":sync",
         BuiltinCommand::PanelRefresh => ":refresh",
         BuiltinCommand::FileCopyToOther => ":copy",
         BuiltinCommand::FileCopyPath => ":copypath",

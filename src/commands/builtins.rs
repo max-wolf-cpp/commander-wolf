@@ -27,6 +27,8 @@ pub enum BuiltinCommand {
 
     PanelToggleActive,
     PanelOpenParent,
+    PanelOpenRoot,
+    PanelSync,
     PanelOpenSelected,
     FileOpenSelected,
     FileRevealSelected,

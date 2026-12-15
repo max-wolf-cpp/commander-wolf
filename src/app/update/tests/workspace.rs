@@ -262,6 +262,127 @@ fn directory_navigation_targets_only_the_active_panel() {
 }
 
 #[test]
+fn counted_parent_loads_only_the_destination_and_selects_the_child_on_the_way_back() {
+    let root = crate::test_support::TempDirectory::new();
+    let child = root.join("work files");
+    let current = child.join("каталог").join("src").join("app").join("ui");
+    std::fs::create_dir_all(&current).unwrap();
+    std::fs::create_dir(root.join("assets")).unwrap();
+    let mut state = state();
+    state.workspace.active_mut().directory = current;
+    state.preview.playback = PlaybackState::Playing;
+
+    let effects = update(&mut state, Action::OpenAncestor { levels: 5 });
+    let [
+        Effect::StopPreviewPlayback,
+        Effect::LoadDirectory {
+            panel,
+            path,
+            preferred,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected one directory load after stopping playback: {effects:?}");
+    };
+    assert_eq!(*panel, PanelId::Left);
+    assert_eq!(path, &root.0);
+    assert_eq!(preferred.as_ref(), Some(&child));
+
+    let loaded = crate::filesystem::load_directory(*panel, path, preferred.as_deref()).unwrap();
+    update(&mut state, loaded);
+    assert_eq!(state.workspace.active().directory, root.0);
+    assert_eq!(state.selected_path(), Some(child.as_path()));
+}
+
+#[test]
+fn root_and_oversized_counts_stop_at_the_drive_share_or_filesystem_boundary() {
+    #[cfg(windows)]
+    let roots = [
+        r"D:\",
+        r"\\server\share\",
+        r"\\?\D:\",
+        r"\\?\UNC\server\share\",
+    ];
+    #[cfg(not(windows))]
+    let roots = ["/"];
+
+    for root in roots.map(PathBuf::from) {
+        let child = root.join("projects");
+        let current = child.join("wolf").join("src");
+        for action in [
+            Action::OpenRoot,
+            Action::OpenAncestor { levels: usize::MAX },
+        ] {
+            let mut state = state();
+            state.workspace.active_panel = PanelId::Right;
+            state.workspace.active_mut().directory = current.clone();
+            assert_eq!(
+                update(&mut state, action.clone()),
+                vec![Effect::LoadDirectory {
+                    panel: PanelId::Right,
+                    path: root.clone(),
+                    preferred: Some(child.clone()),
+                }]
+            );
+
+            state.workspace.active_mut().directory = root.clone();
+            state.preview.playback = PlaybackState::Playing;
+            assert!(update(&mut state, action).is_empty());
+            assert!(update(&mut state, Action::OpenParent).is_empty());
+            assert_eq!(state.preview.playback, PlaybackState::Playing);
+        }
+    }
+}
+
+#[test]
+fn sync_opens_the_current_directory_once_without_disturbing_focus_marks_or_preview() {
+    let root = crate::test_support::TempDirectory::new();
+    let file = root.join("a.txt");
+    std::fs::write(&file, b"a").unwrap();
+    std::fs::write(root.join("b.txt"), b"b").unwrap();
+    let mut state = state();
+    state.workspace.active_mut().sort = PanelSort::default().reversed();
+    state.workspace.active_panel = PanelId::Right;
+    let loaded = crate::filesystem::load_directory(PanelId::Right, &root.0, Some(&file)).unwrap();
+    update(&mut state, loaded);
+    update(&mut state, Action::ToggleMark);
+    state.workspace.preview_visible = true;
+    state.preview.playback = PlaybackState::Playing;
+    let source = state.workspace.active().clone();
+    let preview = state.preview.clone();
+
+    let effects = update(&mut state, Action::SyncPanels);
+    let [
+        Effect::LoadDirectory {
+            panel,
+            path,
+            preferred,
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected one directory load in the inactive panel: {effects:?}");
+    };
+    assert_eq!(*panel, PanelId::Left);
+    assert_eq!(path, &root.0);
+    let loaded = crate::filesystem::load_directory(*panel, path, preferred.as_deref()).unwrap();
+    assert!(update(&mut state, loaded).is_empty());
+    assert_eq!(state.workspace.active_panel, PanelId::Right);
+    assert_eq!(state.workspace.active(), &source);
+    assert_eq!(state.preview, preview);
+
+    let other = state.workspace.panel_mut(PanelId::Left);
+    assert_eq!(other.directory, root.0);
+    assert_eq!(other.entries[1].name, "b.txt");
+    assert!(other.marked.is_empty());
+    other.selected = 1;
+    other.toggle_mark(&root.join("b.txt"));
+    let before = other.clone();
+    assert!(update(&mut state, Action::SyncPanels).is_empty());
+    update(&mut state, Action::MoveSelection { delta: 1, count: 1 });
+    assert_eq!(state.workspace.panel(PanelId::Left), &before);
+}
+
+#[test]
 fn failed_load_preserves_panel_and_reports_the_error() {
     let mut state = state();
     let before = state.workspace.panel(PanelId::Left).clone();

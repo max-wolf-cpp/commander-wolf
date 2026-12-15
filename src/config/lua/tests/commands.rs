@@ -1,6 +1,35 @@
 use super::*;
 
 #[test]
+fn root_and_sync_aliases_complete_and_reject_arguments() {
+    use crate::app::Action;
+
+    let runtime = ConfigRuntime::build(&paths(Path::new("test")), None).unwrap();
+    for (prefix, name, action) in [
+        (":ro", "root", Action::OpenRoot),
+        (":sy", "sync", Action::SyncPanels),
+    ] {
+        let command = format!(":{name}");
+        assert_eq!(
+            runtime.command_line(&command).unwrap(),
+            CommandDispatch::Actions(vec![action])
+        );
+        assert!(
+            runtime
+                .command_completions(prefix)
+                .iter()
+                .any(|item| item.name == name)
+        );
+        assert!(
+            runtime
+                .command_line(&format!("{command} extra"))
+                .unwrap_err()
+                .contains(&command)
+        );
+    }
+}
+
+#[test]
 fn shipped_sort_command_validates_the_key_and_direction() {
     use crate::app::Action;
     use crate::workspace::{PanelSort, SortKey, SortOrder};
