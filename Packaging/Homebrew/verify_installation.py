@@ -27,7 +27,8 @@ def check_terminal_session(command: Path) -> None:
         root = Path(temporary)
         fixtures = root / "files"
         fixtures.mkdir()
-        fixture_name = "homebrew-smoke.txt"
+        # The full name must fit beside size and date in a 100-column split view.
+        fixture_name = "smoke.txt"
         (fixtures / fixture_name).write_text("Homebrew terminal smoke test.\n", encoding="utf-8")
         home = root / "home"
         home.mkdir()
@@ -89,7 +90,14 @@ def check_terminal_session(command: Path) -> None:
                     print("Terminal interface rendered the fixture and exited normally.")
                     return
 
-            raise RuntimeError("Terminal smoke test timed out after 30 seconds")
+            if saw_interface:
+                pending = "waiting for cwolf to exit after sending 'q'"
+            else:
+                pending = (
+                    f"waiting for the interface (NORMAL={b'NORMAL' in transcript}, "
+                    f"{fixture_name}={fixture_name.encode() in transcript})"
+                )
+            raise RuntimeError(f"Terminal smoke test timed out after 30 seconds: {pending}")
         except Exception:
             print("Last terminal output:", repr(bytes(transcript[-4096:])), file=sys.stderr)
             raise
