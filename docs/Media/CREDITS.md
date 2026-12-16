@@ -37,7 +37,11 @@ Commander Wolf's interface, documentation, logo, original demonstration code,
 and original captions are copyright © 2026 Max Wolf, covered by the repository's
 [MIT license](../../LICENSE).
 
-Feature demonstrations show Catppuccin Mocha with the modern style in WezTerm on Windows.
-The theme comparison also shows Far + classic and Tokyo Night (Night) + nvim,
-using the same original C++ example in each capture.
-The GIFs demonstrate directory editing and local search; they contain no audio.
+The screenshots and silent GIFs show Commander Wolf running in a private Windows
+pseudoconsole. An offscreen terminal rendered the application's output using
+xterm.js, Iosevka Term Nerd Font Mono, and the Kitty graphics protocol.
+The GIFs include captions for directory editing and local search.
+
+The main examples use Catppuccin Mocha with the modern style. The theme comparison
+also shows Far + classic and Tokyo Night (Night) + nvim with the same C++ example.
+The video and audio clips were recorded in WezTerm on Windows.

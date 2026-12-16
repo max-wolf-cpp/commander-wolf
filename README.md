@@ -29,30 +29,40 @@ Commander Wolf is written in Rust with Ratatui. Its native media engine, **Fox M
   <a href="docs/releases.md"><img src="https://img.shields.io/badge/Release%20builds-fab387?style=for-the-badge" alt="Release builds"></a>
 </p>
 
-![Commander Wolf showing a photograph and file metadata in the preview panel](docs/Media/image-preview.png)
+[![Commander Wolf showing a gray wolf photograph alongside file sizes, modification dates, and metadata](docs/Media/image-preview.png)](docs/Media/image-preview.png)
 
-*Catppuccin Mocha, modern style. Image preview and metadata alongside your files.*
+*Press Space, then `p`, to preview the selected file. Shown with Catppuccin Mocha and the modern style.*
 
 ## Features
 
-- **Two independent panels:** separate directories, cursor positions, selections, and scroll positions, with automatic refresh when directory contents change. Long paths keep the current folder visible. Symbolic links show their targets and flag broken destinations.
-- **Vim-style controls:** modes, counts, multi-key mappings, a Space leader, incremental search, and a command line with completion and persistent history.
-- **File operations:** copy, move, rename, create, send to the system Trash, or delete permanently, with conflict prompts, background progress, and cancellation. Copies and cross-filesystem moves show transferred bytes, smoothed speed, and estimated time remaining.
-- **Editable directories:** an Oil-style text buffer for creating, renaming, and deleting multiple entries before reviewing and applying the changes.
-- **Search and navigation:** a recursive glob finder and a lazy directory tree, both with keyboard navigation.
-- **Rich previews:** syntax-highlighted text, metadata, directory and archive listings, images, video thumbnails and playback, and audio playback with a visualizer.
-- **Documents:** paged PDF, DjVu, and CBZ previews, plus text reflow for EPUB, MOBI/PRC, AZW3, KFX, and FB2 ebooks.
-- **Archives:** create ZIP files and extract ZIP, uncompressed TAR, and 7z archives without external archivers.
-- **Lua configuration:** remap keys, define commands, set file associations, and customize themes and layouts. Shipped defaults are embedded in the executable.
-- **Flexible appearance:** Catppuccin variants, Far, terminal-derived colors, and other built-in themes; framed, borderless, and compact layouts; Nerd Font, Unicode, or no icons.
-- **Desktop integration:** copy paths and names to the clipboard, reveal entries in the system file manager, open external applications, and run shell commands with captured output.
+- **Two independent panels** keep their own directories, selections, cursor positions, scroll positions, and sort orders. Both refresh automatically when directory contents change.
+- **File details** include optional size and modification time columns, timestamps and attributes below each list, and a selection count in the status line. Long paths keep the current folder visible. Symbolic links show their targets and flag broken destinations.
+- **Vim-style controls** include modes, counts, multi-key mappings, a Space leader, incremental search, and a command line with completion and persistent history.
+- **File operations** let you create, rename, copy, move, and delete items. Deletion uses the [system Trash](docs/user-guide.md#trash-and-permanent-deletion) by default. Permanent deletion has a separate command.
+- **Copy and move dialogs** compare conflicting files by path, size, and modification time. You can cancel transfers in progress. Copies and cross-filesystem moves show transferred bytes, smoothed speed, and estimated time remaining.
+- **Directory editing** works like an Oil-style text buffer. Create, rename, or remove multiple entries and review the batch before applying it.
+- **Search and navigation** include a directory tree that loads on demand and a recursive glob finder. Browse and preview matches while the search runs.
+- **Rich previews** show syntax-highlighted text, metadata, directory and archive listings, images, and video thumbnails. Play video or listen to audio with a visualizer.
+- **Document previews** support paging through PDF, DjVu, and CBZ files and reflowing text in EPUB, MOBI/PRC, AZW3, KFX, and FB2 ebooks.
+- **Archive tools** create ZIP files and extract ZIP, uncompressed TAR, and 7z archives without external archivers.
+- **Lua configuration** supports custom mappings, commands, file associations, themes, and layouts. The executable includes all defaults.
+- **Themes and styles** combine Catppuccin variants, Far, terminal-derived colors, and other palettes with framed, borderless, or compact layouts. Choose Nerd Font icons, Unicode symbols, or plain text.
+- **Desktop integration** lets you copy paths and names to the clipboard, reveal entries in the system file manager, open external applications, and run shell commands with captured output.
 
 Windows, Linux, and macOS have native build presets. Graphics output detects terminal capabilities and chooses Kitty, iTerm2, Sixel, true-color half blocks, 256-color half blocks, or ASCII fallback.
 
 ## See it in action
 
-All examples use **Catppuccin Mocha + modern** in WezTerm on Windows.
-Play the video clips below with sound; click a screenshot to inspect it at full size.
+These examples use **Catppuccin Mocha + modern** on Windows.
+Click a screenshot to view it at full size. Both video clips include sound.
+
+### Sort and select files
+
+Use `:sort size desc` to put the largest files first in the active panel.
+Press `v` and move the cursor to select a range. The status line shows the sort
+direction and selection count. The other panel keeps its own order.
+
+[![Three media files selected by size on the left, with source files sorted by name on the right](docs/Media/panels.png)](docs/Media/panels.png)
 
 ### Video and audio previews
 
@@ -72,15 +82,16 @@ https://github.com/user-attachments/assets/767f2576-ebea-4461-aad4-f3a09435b97f
 
 ### Edit a directory like text
 
-Press `i`, edit names or add and remove lines, then press Esc to review the
-planned changes. Apply them together with `y`. This example creates, renames,
-and deletes entries, then shows the result.
+Press `i` to rename files, add a line to create a file, or clear a line to
+send a file to Trash. Press Esc to review the batch. Use `y` to apply it,
+`n` to discard it, or Esc to keep editing.
 
-![Oil-style directory editing: create, rename, delete, review, and apply](docs/Media/directory-edit.gif)
+![Editing file names and reviewing the planned create, rename, and Trash operations](docs/Media/directory-edit.gif)
 
 ### Find a name in the current panel
 
-Type `/catalog`, press Enter, and use `n` / `N` to move between matches.
+Type `/catalog` to highlight matches in the current directory. Press Enter,
+then `n` or `N` to move forward or backward. The preview follows the cursor.
 
 ![Local search for catalog, followed by navigation between matching files](docs/Media/local-search.gif)
 
@@ -91,14 +102,16 @@ Use `]` / `[` to turn document pages.
 
 | PDF pages and metadata | Syntax-highlighted C++ |
 |---|---|
-| [![Commander Wolf documentation displayed as a PDF preview](docs/Media/pdf-preview.png)](docs/Media/pdf-preview.png) | [![C++ source code with syntax highlighting in the preview panel](docs/Media/code-preview.png)](docs/Media/code-preview.png) |
+| [![Page two of the Commander Wolf keyboard guide in the PDF preview](docs/Media/pdf-preview.png)](docs/Media/pdf-preview.png) | [![C++ source code with syntax highlighting in the preview panel](docs/Media/code-preview.png)](docs/Media/code-preview.png) |
 
 ### Search through subdirectories
 
-Press Space, `f`, `f`, enter a glob such as `*.pdf`, and press Enter to search.
-Preview the selected result before opening it.
+Press Space, `f`, `f`, type `*.{pdf,md}`, and press Enter to find PDF and
+Markdown files. Use `j` and `k` to preview matches as they arrive. Press Enter
+to reveal the selected file in its panel, or Esc to stop the search and keep
+the results so far.
 
-[![Recursive file finder showing PDF results and a document preview](docs/Media/finder.png)](docs/Media/finder.png)
+[![Finder showing six PDF and Markdown matches from three folders, with a preview of the selected PDF](docs/Media/finder.png)](docs/Media/finder.png)
 
 [Demonstration media credits and licenses](docs/Media/CREDITS.md).
 
@@ -194,6 +207,9 @@ The default leader is **Space**. Press the keys in a sequence one after another;
 | `h` / `l` | Go up / enter a directory. Use `2h` to go up two levels |
 | `gh` / `:root` | Go to the drive, share, or filesystem root |
 | `:sync` | Open the active directory in the other panel and keep focus here |
+| `:sort name`, `:sort date desc`, `:sort size desc` | Sort this panel alphabetically, newest first, or largest first |
+| `:sort reverse` | Reverse the current sort order |
+| `:panel-info off`, `:status-info off` | Hide file details below both lists or in the status line. Use `on` to restore them. |
 | `gg` / `G` | First / last entry |
 | Enter | Enter a directory, view an image, or open a file externally |
 | Space, `s` / `v` | Toggle a mark / begin visual selection |
