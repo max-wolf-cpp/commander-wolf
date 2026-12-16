@@ -15,7 +15,7 @@ for this bundled release.
 From the Commander Wolf repository root:
 
 ```powershell
-winget validate --manifest .\Packaging\WinGet\0.1.0
+winget validate --manifest .\Packaging\WinGet\0.2.0
 ```
 
 Local manifest installation requires the `LocalManifestFiles` administrator
@@ -28,7 +28,7 @@ winget settings --enable LocalManifestFiles
 Return to a regular terminal in the repository root and install:
 
 ```powershell
-winget install --manifest .\Packaging\WinGet\0.1.0 --scope user
+winget install --manifest .\Packaging\WinGet\0.2.0 --scope user
 ```
 
 Verify the local installation by display name:
@@ -46,7 +46,7 @@ Restart the terminal to pick up PATH changes. Use `Get-Command cwolf -All` to
 check whether an older manually installed copy appears before the WinGet copy.
 Start `cwolf` and check directory navigation, image preview, and audio/video
 playback. These checks exercise native DLL loading as well as the installed
-command. Release 0.1.0 does not implement a `--version` command-line option.
+command. Press `?` in the main view to verify the installed version.
 
 The package can be removed with:
 
@@ -60,7 +60,7 @@ After local installation and removal have been verified, submit the three YAML
 files to `microsoft/winget-pkgs` under:
 
 ```text
-manifests/m/MaxWolf/CommanderWolf/0.1.0/
+manifests/m/MaxWolf/CommanderWolf/0.2.0/
 ```
 
 Only the YAML manifests belong in that submission; do not include this README

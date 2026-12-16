@@ -1,13 +1,13 @@
 {
-    "version": "0.1.1",
+    "version": "0.2.0",
     "description": "A dual-pane terminal file manager with Vim-style navigation, Lua configuration, and rich previews.",
     "homepage": "https://github.com/max-wolf-cpp/commander-wolf",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/max-wolf-cpp/commander-wolf/releases/download/v0.1.1/commander-wolf-0.1.1-windows-x64.zip",
-            "hash": "29a890fdd78f8675daca3d454a17c30d722d5b3fb7d03d5231a79a85da979178",
-            "extract_dir": "commander-wolf-0.1.1-windows-x64"
+            "url": "https://github.com/max-wolf-cpp/commander-wolf/releases/download/v0.2.0/commander-wolf-0.2.0-windows-x64.zip",
+            "hash": "a26a076076487480abbbdcf6480e2d2b42e05712a9a2fff3064fe2fba54d94b9",
+            "extract_dir": "commander-wolf-0.2.0-windows-x64"
         }
     },
     "bin": "cwolf.exe",

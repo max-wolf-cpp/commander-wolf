@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.12.0.schema.json
+
+PackageIdentifier: MaxWolf.CommanderWolf
+PackageVersion: 0.2.0
+InstallerLocale: en-US
+InstallerType: zip
+NestedInstallerType: portable
+UpgradeBehavior: uninstallPrevious
+ArchiveBinariesDependOnPath: true
+Commands:
+  - cwolf
+ReleaseDate: 2026-12-16
+Installers:
+  - Architecture: x64
+    NestedInstallerFiles:
+      - RelativeFilePath: commander-wolf-0.2.0-windows-x64\cwolf.exe
+        PortableCommandAlias: cwolf
+    InstallerUrl: https://github.com/max-wolf-cpp/commander-wolf/releases/download/v0.2.0/commander-wolf-0.2.0-windows-x64.zip
+    InstallerSha256: A26A076076487480ABBBDCF6480E2D2B42E05712A9A2FFF3064FE2FBA54D94B9
+ManifestType: installer
+ManifestVersion: 1.12.0
