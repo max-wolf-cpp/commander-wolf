@@ -44,7 +44,9 @@ pub(super) fn draw(
             ..
         })
     ) {
-        draw_message(frame, area, "Loading document preview…", theme, background);
+        // Clear the loading text before native drawing takes over. A small page
+        // can leave the top of the viewport uncovered.
+        frame.render_widget(Block::default().style(background), area);
         return;
     }
 

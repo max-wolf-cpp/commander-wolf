@@ -481,6 +481,52 @@ fn archive_preview_draws_internal_paths_and_an_explicit_empty_state() {
 }
 
 #[test]
+fn document_loading_message_clears_before_raster_presentation_in_panel_and_finder() {
+    use crate::preview::{DocumentFormat, DocumentPageContent, DocumentPreview};
+
+    let theme = Theme::emergency_monochrome();
+    for finder_open in [false, true] {
+        let size = TerminalSize {
+            columns: 120,
+            rows: 40,
+        };
+        let mut state = AppState::new(".".into(), "test".into(), size, WorkspaceOptions::default());
+        if finder_open {
+            state.finder.open(PanelId::Left, ".".into());
+        } else {
+            state.workspace.preview_visible = true;
+        }
+
+        let mut terminal = Terminal::new(TestBackend::new(size.columns, size.rows)).unwrap();
+        state.preview.document = LoadState::Loading;
+        terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
+        assert!(buffer_text(terminal.backend().buffer()).contains("Loading document preview…"));
+
+        for surface_ready in [false, true] {
+            state.preview.document = LoadState::Ready(DocumentPreview {
+                format: DocumentFormat::Pdf,
+                current_page: 0,
+                total_pages: 1,
+                page_width: Some(120),
+                page_height: Some(80),
+                title: None,
+                author: None,
+                content: DocumentPageContent::Raster {
+                    width: 120,
+                    height: 80,
+                    surface_ready,
+                },
+            });
+            terminal.draw(|frame| draw(frame, &state, &theme)).unwrap();
+            assert!(
+                !buffer_text(terminal.backend().buffer()).contains("Loading document preview…"),
+                "finder={finder_open}, surface_ready={surface_ready}"
+            );
+        }
+    }
+}
+
+#[test]
 fn loading_a_new_preview_clears_the_previous_fallback_before_media_is_written() {
     let mut state = AppState::new(
         PathBuf::from("."),
