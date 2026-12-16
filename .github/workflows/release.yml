@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag matching Cargo.toml (for example v0.1.1)'
+        description: 'Release tag matching Cargo.toml (for example v0.2.0)'
         required: true
-        default: v0.1.1
+        default: v0.2.0
         type: string
       create_draft:
         description: Create or update a draft release after all platforms pass
