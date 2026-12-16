@@ -36,4 +36,4 @@ FFmpeg's license and redistribution requirements depend on its enabled build con
 
 ## Generated release packages
 
-The release packager collects the installed native notices and Rust crate notice files into `Licenses/`. `Licenses/Rust/dependencies.json` records the resolved crates, license expressions, authors, source references, and collected files. Crates with no recognized distributed notice file are reported for review before publication. The inventory is a record of the build, not a replacement for the original licenses. See [Release builds](docs/releases.md) for packaging and review steps.
+The release packager collects the installed native notices and Rust crate notices into `Licenses/`. `Licenses/Rust/dependencies.json` records the resolved crates, license expressions, authors, source references, and collected files. When a crate omits its notice, the packager can supply a verified copy for that exact version and record its origin in `notice_source`. Any remaining gaps are reported for review before publication. See [Release builds](docs/releases.md) for packaging and review steps.

@@ -53,7 +53,11 @@ The archive and its `.sha256` file appear under `Dist/Releases/`. The packager u
 
 ## What packaging checks
 
-The archive contains the executable, installed native runtime libraries, the project license, original native/vendored dependency notices, Rust dependency notices and their inventory, `Cargo.lock`, build information, and per-file SHA256 checksums. If a crate ships no recognizable notice file, packaging reports its name and records the gap in `Licenses/Rust/dependencies.json`; review such cases before publishing.
+The archive contains the executable, installed native runtime libraries, the project license, original native/vendored dependency notices, Rust dependency notices and their inventory, `Cargo.lock`, build information, and per-file SHA256 checksums.
+
+The packager prefers each crate's own notices. For reviewed crates.io versions that omit a notice, it copies a verified `LICENSE` from another resolved crate or uses the checked-in [whatlang 0.18.0 license](../Packaging/LICENSE-whatlang-0.18.0) or [objc2 workspace notice](../Packaging/LICENSE-objc2.md). The objc2 notice links to the applicable terms and includes the upstream Apple SDK caveat. Packaging needs no network access for these copies.
+
+In `Licenses/Rust/dependencies.json`, `notice_files` lists paths relative to each crate's `<name>-<version>/` directory. For a supplemental copy, `notice_source` identifies the original path relative to `Licenses/Rust/` or the pinned upstream URL. Review warnings and empty `notice_files` before publishing. When updating [the version mappings](../Packaging/licenses.py), verify the original notice and copyright holders at the new upstream revision.
 
 CMake includes redistributable compiler runtime DLLs for optimized Windows configurations. The packager checks the actual PE imports, so a Visual C++ runtime already installed on the build machine cannot mask its absence from the archive. On macOS it rewrites non-system dependency paths, assigns local dylib identities, and applies ad-hoc signatures. On Linux it checks that dependencies resolve inside the package or through system runtime locations.
 
